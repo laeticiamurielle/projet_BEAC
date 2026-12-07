@@ -1,0 +1,23 @@
+# Liste blanche des documents en ligne à indexer.
+# L'assistante n'utilise QUE ces sources (et les fichiers de data/raw) : pas de recherche web libre.
+# Chaque URL doit être validée par le DIIF avant d'être ajoutée.
+#
+# Champs :
+#   url          page HTML ou PDF (obligatoire)
+#   title        titre affiché comme source (sinon : nom du fichier)
+#   institution  BEAC, COBAC, ... (métadonnée)
+#   follow_pdfs  true = indexer aussi les PDF liés depuis cette page (mêmes domaines)
+#   max_pdfs     nombre maximum de PDF suivis (défaut 30)
+
+# Domaines autorisés en plus de ceux des URL ci-dessous (pour follow_pdfs).
+allowed_domains: []
+
+sources: []
+# Exemples (URL à vérifier puis décommenter) :
+#  - url: https://www.beac.int/<page-education-financiere>
+#    title: BEAC - Éducation financière
+#    institution: BEAC
+#    follow_pdfs: true
+#  - url: https://www.sgcobac.org/<texte>.pdf
+#    title: COBAC - Règlement relatif à la protection des consommateurs
+#    institution: COBAC

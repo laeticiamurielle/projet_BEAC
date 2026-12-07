@@ -13,6 +13,7 @@ class ChatRequest(BaseModel):
 
 class Source(BaseModel):
     title: str
+    url: str | None = None
     page: int | None = None
     excerpt: str
     score: float | None = None

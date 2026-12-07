@@ -1,0 +1,208 @@
+"""Synchronisation incrémentale de l'index.
+
+Pour chaque source (fichier local de data/raw ou URL de data/sources.yaml) :
+  - on calcule l'empreinte SHA-256 du contenu ;
+  - nouvelle source  -> indexée ;
+  - source modifiée  -> anciens chunks supprimés, nouvelle version indexée ;
+  - source disparue  -> chunks supprimés ;
+  - source inchangée -> rien.
+L'état est conservé dans un manifeste JSON (source -> empreinte, ids des chunks, date).
+"""
+
+import hashlib
+import json
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+
+from langchain_core.vectorstores import VectorStore
+
+from src.rag.ingest import SUPPORTED, kind_from_suffix, parse_bytes, split_documents
+from src.rag.web import FetchedDoc
+
+
+@dataclass
+class RawSource:
+    key: str  # identifiant stable : chemin relatif ou URL
+    data: bytes
+    kind: str
+    metadata: dict
+
+
+@dataclass
+class SyncReport:
+    added: list[str] = field(default_factory=list)
+    updated: list[str] = field(default_factory=list)
+    removed: list[str] = field(default_factory=list)
+    unchanged: int = 0
+    errors: list[str] = field(default_factory=list)
+
+    def summary(self) -> str:
+        return (
+            f"{len(self.added)} ajoutée(s), {len(self.updated)} mise(s) à jour, "
+            f"{len(self.removed)} supprimée(s), {self.unchanged} inchangée(s), "
+            f"{len(self.errors)} erreur(s)"
+        )
+
+
+def sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def local_sources(root: Path) -> list[RawSource]:
+    out = []
+    if not root.exists():
+        return out
+    for path in sorted(root.rglob("*")):
+        if path.is_file() and path.suffix.lower() in SUPPORTED:
+            key = path.relative_to(root).as_posix()
+            out.append(
+                RawSource(
+                    key=key,
+                    data=path.read_bytes(),
+                    kind=kind_from_suffix(path.suffix),
+                    metadata={"source": path.name, "title": path.stem.replace("_", " ")},
+                )
+            )
+    return out
+
+
+def web_sources(docs: list[FetchedDoc]) -> list[RawSource]:
+    return [
+        RawSource(
+            key=d.url,
+            data=d.data,
+            kind=d.kind,
+            metadata={
+                "source": d.url,
+                "url": d.url,
+                "title": d.title,
+                **({"institution": d.institution} if d.institution else {}),
+            },
+        )
+        for d in docs
+    ]
+
+
+class Manifest:
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.entries: dict[str, dict] = {}
+        if path.exists():
+            self.entries = json.loads(path.read_text(encoding="utf-8"))
+
+    def save(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_text(json.dumps(self.entries, indent=2, ensure_ascii=False), "utf-8")
+
+
+def _chunk_ids(key: str, version: str, n: int) -> list[str]:
+    base = hashlib.sha1(key.encode()).hexdigest()[:16]
+    return [f"{base}-{version[:12]}-{i}" for i in range(n)]
+
+
+def sync(
+    store: VectorStore,
+    sources: list[RawSource],
+    manifest: Manifest,
+    chunk_size: int,
+    chunk_overlap: int,
+    e5_prefix: bool = False,
+    prune_keys: set[str] | None = None,
+) -> SyncReport:
+    """Met l'index à jour.
+
+    prune_keys : clés connues du manifeste qu'on a le droit de supprimer si elles sont absentes
+    de `sources`. Par défaut, toutes. Permet par ex. de ne pas effacer une page web dont le
+    téléchargement a échoué temporairement.
+    """
+    report = SyncReport()
+    now = datetime.now(UTC).isoformat(timespec="seconds")
+    seen: set[str] = set()
+
+    for src in sources:
+        seen.add(src.key)
+        digest = sha256(src.data)
+        previous = manifest.entries.get(src.key)
+        if previous and previous["sha256"] == digest:
+            report.unchanged += 1
+            continue
+        try:
+            docs = parse_bytes(src.data, src.kind, {**src.metadata, "updated_at": now})
+            docs = [d for d in docs if d.page_content]
+            chunks = split_documents(docs, chunk_size, chunk_overlap)
+        except Exception as exc:
+            report.errors.append(f"{src.key} : {exc}")
+            continue
+        for c in chunks:
+            c.metadata["sha256"] = digest[:12]
+            if e5_prefix:
+                c.page_content = f"passage: {c.page_content}"
+        ids = _chunk_ids(src.key, digest, len(chunks))
+
+        # Ajout de la nouvelle version AVANT suppression de l'ancienne : pas de trou.
+        if chunks:
+            store.add_documents(chunks, ids=ids)
+        if previous and previous.get("ids"):
+            store.delete(ids=previous["ids"])
+            report.updated.append(src.key)
+        else:
+            report.added.append(src.key)
+        manifest.entries[src.key] = {"sha256": digest, "ids": ids, "indexed_at": now}
+
+    candidates = set(manifest.entries) if prune_keys is None else prune_keys
+    for key in sorted(candidates - seen):
+        entry = manifest.entries.pop(key, None)
+        if entry and entry.get("ids"):
+            store.delete(ids=entry["ids"])
+        report.removed.append(key)
+
+    manifest.save()
+    return report
+
+
+def _is_url(key: str) -> bool:
+    return key.startswith(("http://", "https://"))
+
+
+def run_full_sync(
+    store: VectorStore,
+    raw_dir: Path,
+    sources_file: Path | None,
+    manifest_path: Path,
+    chunk_size: int,
+    chunk_overlap: int,
+    e5_prefix: bool = False,
+    fetch=None,
+) -> SyncReport:
+    """Synchronise fichiers locaux + liste blanche d'URL.
+
+    sources_file=None : mode local uniquement, les entrées web du manifeste sont conservées.
+    """
+    from src.rag.web import collect, http_fetch, load_sources
+
+    manifest = Manifest(manifest_path)
+    if sources_file is None:
+        fetched, errors = [], []
+    else:
+        web_list, domains = load_sources(sources_file)
+        fetched, errors = collect(web_list, domains, fetch or http_fetch)
+
+    # Suppression des sources disparues : toujours pour les fichiers locaux ; pour les URL,
+    # seulement si toute la collecte web a réussi (une panne réseau ou un site
+    # temporairement indisponible ne doit pas vider l'index).
+    prune = {k for k in manifest.entries if not _is_url(k)}
+    if sources_file is not None and not errors:
+        prune |= {k for k in manifest.entries if _is_url(k)}
+
+    report = sync(
+        store,
+        local_sources(raw_dir) + web_sources(fetched),
+        manifest,
+        chunk_size,
+        chunk_overlap,
+        e5_prefix=e5_prefix,
+        prune_keys=prune,
+    )
+    report.errors = errors + report.errors
+    return report

@@ -4,6 +4,7 @@ const BASE = import.meta.env.VITE_API_URL || "/api";
 
 export interface Source {
   title: string;
+  url: string | null;
   page: number | null;
   excerpt: string;
   score: number | null;

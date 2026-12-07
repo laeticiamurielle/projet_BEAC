@@ -31,6 +31,16 @@ class Settings(BaseSettings):
     chunk_size: int = 900
     chunk_overlap: int = 150
 
+    # Sources et mises à jour
+    raw_dir: str = "data/raw"
+    sources_file: str = "data/sources.yaml"
+    sync_interval_hours: float = 0  # 0 = pas de synchro automatique dans l'API
+    admin_token: str = ""  # requis pour POST /admin/sync ; vide = endpoint désactivé
+
+    @property
+    def manifest_path(self) -> str:
+        return f"{self.chroma_dir}/manifest.json"
+
     # Voix
     asr_provider: Literal["whisper", "fake"] = "whisper"
     whisper_model: str = "small"

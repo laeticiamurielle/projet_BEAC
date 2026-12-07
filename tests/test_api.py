@@ -53,3 +53,22 @@ def test_websocket_streams(client):
             if msg["type"] == "done":
                 break
     assert types[0] == "sources" and "token" in types
+
+
+def test_admin_sync_disabled_without_token(client):
+    assert client.post("/admin/sync").status_code == 404
+
+
+def test_admin_sync_requires_valid_token(client, monkeypatch, tmp_path):
+    from src.config import get_settings
+
+    s = get_settings()
+    monkeypatch.setattr(s, "admin_token", "secret")
+    monkeypatch.setattr(s, "raw_dir", str(tmp_path))
+    monkeypatch.setattr(s, "sources_file", str(tmp_path / "none.yaml"))
+    monkeypatch.setattr(s, "chroma_dir", str(tmp_path / "chroma"))
+    (tmp_path / "guide_test.md").write_text("Texte de test.", encoding="utf-8")
+
+    assert client.post("/admin/sync", headers={"X-Admin-Token": "faux"}).status_code == 401
+    r = client.post("/admin/sync", headers={"X-Admin-Token": "secret"})
+    assert r.status_code == 200 and r.json()["added"] == ["guide_test.md"]

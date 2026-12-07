@@ -11,7 +11,13 @@ export default function Sources({ sources, label }: { sources: Source[]; label: 
         {sources.map((s, i) => (
           <li key={i}>
             <strong>
-              {s.title}
+              {s.url ? (
+                <a href={s.url} target="_blank" rel="noopener noreferrer">
+                  {s.title}
+                </a>
+              ) : (
+                s.title
+              )}
               {s.page ? `, p. ${s.page}` : ""}
             </strong>
             <p>{s.excerpt}…</p>

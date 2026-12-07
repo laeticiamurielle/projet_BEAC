@@ -8,6 +8,7 @@ venv/
 data/chroma/
 data/raw/*
 !data/raw/README.md
+!data/sources.yaml
 *.log
 node_modules/
 frontend/dist/

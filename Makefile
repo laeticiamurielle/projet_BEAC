@@ -1,4 +1,4 @@
-.PHONY: install dev-install ingest run test lint front front-build
+.PHONY: install dev-install ingest sync reindex run test lint front front-build
 
 install:
 	pip install -r requirements.txt
@@ -6,8 +6,15 @@ install:
 dev-install:
 	pip install -r requirements-dev.txt
 
-ingest:
-	python scripts/ingest.py --source data/raw
+# Synchronise data/raw + URL de data/sources.yaml (incrémental : seuls les changements)
+sync:
+	python scripts/sync.py
+
+ingest: sync
+
+# Reconstruit tout l'index depuis zéro
+reindex:
+	python scripts/sync.py --reset
 
 run:
 	uvicorn app:app --reload --port 8000

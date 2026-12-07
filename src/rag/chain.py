@@ -56,6 +56,7 @@ class RagPipeline:
         return [
             Source(
                 title=d.metadata.get("title", d.metadata.get("source", "?")),
+                url=d.metadata.get("url"),
                 page=d.metadata.get("page"),
                 excerpt=_strip_prefix(d.page_content)[:300],
                 score=round(s, 3),

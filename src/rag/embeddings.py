@@ -43,5 +43,5 @@ def build_embeddings(settings: Settings) -> Embeddings:
         model_name=settings.embedding_model,
         encode_kwargs={"normalize_embeddings": True},
         query_encode_kwargs={"prompt": "query: "} if is_e5 else {},
-        # passage: ajouté à l'ingestion, voir ingest.py
+        # passage: ajouté à l'ingestion, voir sync.py
     )

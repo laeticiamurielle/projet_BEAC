@@ -6,9 +6,10 @@ leurs droits, l'ouverture de comptes, les services bancaires et les recours, **u
 partir de documents officiels validés**, et cite ses sources.
 
 ```
+ data/raw (fichiers validés) ─┐
+ data/sources.yaml (URL BEAC/COBAC validées) ─┴─► make sync ─► index vectoriel (Chroma)
+                                                                        │
  Micro ─► ASR (Whisper) ─► garde-fous ─► RAG (Chroma + LLM) ─► TTS (voix féminine) ─► Avatar
-                                             │
-                                  data/raw (textes BEAC/COBAC, guides, FAQ)
 ```
 
 ## Arborescence
@@ -21,7 +22,11 @@ src/
   memory.py            historique de session (en mémoire, borné, non persisté)
   rag/                 ingestion, embeddings, base vectorielle, prompts, LLM, pipeline
   voice/               ASR (faster-whisper) et TTS (edge-tts) avec minutage des mots
-scripts/ingest.py      indexation des documents de data/raw
+  rag/web.py           collecte des documents en ligne (liste blanche d'URL)
+  rag/sync.py          mise à jour incrémentale de l'index (empreintes SHA-256)
+scripts/sync.py        synchronisation de l'index (make sync / make reindex)
+data/raw/              documents locaux validés (non versionnés)
+data/sources.yaml      liste blanche des URL officielles à indexer
 tests/                 tests hors-ligne (aucun modèle ni clé API requis)
 frontend/              React + Vite : avatar, micro, sous-titres, sources, FR/EN
 ```
@@ -35,8 +40,9 @@ make install                     # ou : pip install -r requirements.txt
 cp .env.example .env             # puis choisir LLM_PROVIDER et sa clé
 
 # 2. Base documentaire
-#    déposer les PDF/MD/HTML validés dans data/raw/, puis :
-make ingest
+#    déposer les PDF/MD/HTML validés dans data/raw/ et/ou déclarer des URL
+#    dans data/sources.yaml, puis :
+make sync
 
 # 3. Lancer l'API (http://localhost:8000/docs)
 make run
@@ -70,6 +76,46 @@ le **consentement écrit** d'une locutrice. Liste des voix : `edge-tts --list-vo
 **Avatar.** Le nom, l'apparence et la voix de l'assistante sont à **faire valider par la
 BEAC**. Le composant `frontend/src/components/Avatar.tsx` est conçu pour être remplacé.
 
+## Sources documentaires et mises à jour
+
+L'assistante ne répond **qu'à partir des documents indexés**. C'est voulu : la note de
+cadrage demande des réponses fondées sur des documents institutionnels validés. Il y a deux
+façons d'ajouter des documents.
+
+1. **Fichiers locaux** : PDF, TXT, MD ou HTML déposés dans `data/raw/`.
+2. **Documents en ligne** : URL de pages ou de PDF officiels déclarées dans
+   `data/sources.yaml`. Avec `follow_pdfs: true`, les PDF liés depuis une page sont aussi
+   indexés, s'ils sont sur un domaine autorisé. Il n'y a **pas de recherche web libre** :
+   une URL hors de la liste est ignorée. Le lien s'affiche comme source dans l'interface.
+
+**Mises à jour.** `make sync` compare l'empreinte (SHA-256) de chaque fichier et de chaque
+page avec celle de la dernière synchronisation (`data/chroma/manifest.json`), puis :
+
+| Cas | Action |
+|---|---|
+| nouveau document | indexé |
+| document modifié (fichier remplacé, page ou PDF changé en ligne) | nouvelle version indexée, **ancienne version supprimée** de l'index |
+| fichier supprimé de `data/raw/` ou URL retirée de `sources.yaml` | supprimé de l'index |
+| document inchangé | rien (pas de recalcul) |
+
+Si un site est inaccessible pendant la synchronisation, ses documents déjà indexés sont
+conservés (une panne ne vide pas l'index), et l'erreur est signalée.
+
+`make reindex` reconstruit tout l'index depuis zéro (après un changement de modèle
+d'embeddings ou de taille de chunks, par exemple).
+
+**Planification.** Trois options, au choix :
+
+- **Dans l'API** : `SYNC_INTERVAL_HOURS=168` lance une synchronisation chaque semaine.
+- **Endpoint d'administration** : définir `ADMIN_TOKEN`, puis appeler
+  `curl -X POST -H "X-Admin-Token: $ADMIN_TOKEN" https://<api>/admin/sync`.
+  Ça peut se faire depuis un cron Railway ou un serveur de la BEAC.
+- **Cron système** (serveur Linux), par exemple chaque lundi à 3 h :
+  `0 3 * * 1 cd /chemin/projet_BEAC && .venv/bin/python scripts/sync.py >> sync.log 2>&1`
+  (sous Windows : Planificateur de tâches).
+
+Sur Railway, monter un **volume** sur `data/` : sinon l'index est perdu à chaque déploiement.
+
 ## Garde-fous (note de cadrage, §10)
 
 - réponses limitées aux documents indexés ; sous un seuil de pertinence (`RAG_MIN_SCORE`),
@@ -82,7 +128,7 @@ BEAC**. Le composant `frontend/src/components/Avatar.tsx` est conçu pour être 
 ## Feuille de route
 
 1. Cadrage technique ✅ (ce squelette)
-2. Collecte et validation des documents avec le DIIF → `data/raw/`
+2. Collecte et validation des documents avec le DIIF → `data/raw/` et `data/sources.yaml` ✅ (mécanisme de mise à jour en place)
 3. Pipeline RAG : réglage du découpage, du `top_k` et du seuil
 4. Couche vocale : choix et validation de la voix
 5. API : ✅ endpoints de base ; ajouter authentification et limitation de débit

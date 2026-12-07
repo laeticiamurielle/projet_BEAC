@@ -6,13 +6,26 @@ Endpoints :
   POST /voice         audio -> transcription -> réponse -> audio (+ minutage des mots)
   POST /tts           texte -> audio (utile pour relire une réponse)
   WS   /ws/chat       réponse texte en streaming
+  POST /admin/sync    mise à jour de l'index (en-tête X-Admin-Token requis)
 """
 
+import asyncio
 import base64
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import (
+    FastAPI,
+    File,
+    Form,
+    Header,
+    HTTPException,
+    UploadFile,
+    WebSocket,
+    WebSocketDisconnect,
+)
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from pydantic import BaseModel
@@ -23,6 +36,7 @@ from src.memory import SessionStore
 from src.rag.chain import RagPipeline
 from src.rag.embeddings import build_embeddings
 from src.rag.llm import build_llm
+from src.rag.sync import SyncReport, run_full_sync
 from src.rag.vectorstore import build_vectorstore
 from src.schemas import ChatRequest, ChatResponse, VoiceResponse
 from src.voice.asr import build_asr
@@ -32,6 +46,38 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 log = logging.getLogger("assistant")
 
 MAX_AUDIO_BYTES = 10 * 1024 * 1024
+
+
+_sync_lock = asyncio.Lock()
+
+
+async def run_sync() -> SyncReport:
+    """Synchronise l'index (fichiers locaux + URL validées) sans bloquer l'API."""
+    s = get_settings()
+    async with _sync_lock:
+        report = await run_in_threadpool(
+            run_full_sync,
+            app.state.rag.store,
+            Path(s.raw_dir),
+            Path(s.sources_file),
+            Path(s.manifest_path),
+            s.chunk_size,
+            s.chunk_overlap,
+            "e5" in s.embedding_model,
+        )
+    log.info("Synchronisation : %s", report.summary())
+    for e in report.errors:
+        log.warning("Synchronisation : %s", e)
+    return report
+
+
+async def _periodic_sync(hours: float) -> None:
+    while True:
+        await asyncio.sleep(hours * 3600)
+        try:
+            await run_sync()
+        except Exception:
+            log.exception("Échec de la synchronisation planifiée")
 
 
 @asynccontextmanager
@@ -46,7 +92,12 @@ async def lifespan(app: FastAPI):
     app.state.tts = build_tts(settings)
     app.state.asr = None  # Whisper est lourd : chargé au premier appel /voice
     log.info("Prêt (LLM=%s, store=%s)", settings.llm_provider, settings.vector_store)
+    task = None
+    if settings.sync_interval_hours > 0:
+        task = asyncio.create_task(_periodic_sync(settings.sync_interval_hours))
     yield
+    if task:
+        task.cancel()
 
 
 app = FastAPI(title="Assistant vocal CEMAC", version="0.1.0", lifespan=lifespan)
@@ -137,6 +188,25 @@ class TTSRequest(BaseModel):
 async def tts(req: TTSRequest) -> Response:
     audio_bytes, _ = await app.state.tts.synthesize(req.text, req.lang)
     return Response(content=audio_bytes, media_type="audio/mpeg")
+
+
+@app.post("/admin/sync")
+async def admin_sync(x_admin_token: str | None = Header(None)) -> dict:
+    token = get_settings().admin_token
+    if not token:
+        raise HTTPException(404, "Endpoint désactivé (ADMIN_TOKEN non défini)")
+    if x_admin_token != token:
+        raise HTTPException(401, "Jeton invalide")
+    if _sync_lock.locked():
+        raise HTTPException(409, "Synchronisation déjà en cours")
+    report = await run_sync()
+    return {
+        "summary": report.summary(),
+        "added": report.added,
+        "updated": report.updated,
+        "removed": report.removed,
+        "errors": report.errors,
+    }
 
 
 @app.websocket("/ws/chat")

@@ -26,26 +26,44 @@ def detect_lang(text: str) -> str:
     return "en" if en > fr else "fr"
 
 
-def load_file(path: Path) -> list[Document]:
-    title = path.stem.replace("_", " ")
-    suffix = path.suffix.lower()
-    if suffix == ".pdf":
+def parse_bytes(data: bytes, kind: str, metadata: dict) -> list[Document]:
+    """Extrait le texte d'un contenu brut. kind : 'pdf', 'html' ou 'text'."""
+    if kind == "pdf":
+        import io
+
         from pypdf import PdfReader
 
-        reader = PdfReader(str(path))
+        reader = PdfReader(io.BytesIO(data))
         return [
             Document(
                 page_content=clean_text(page.extract_text() or ""),
-                metadata={"source": path.name, "title": title, "page": i + 1},
+                metadata={**metadata, "page": i + 1},
             )
             for i, page in enumerate(reader.pages)
         ]
-    raw = path.read_text(encoding="utf-8", errors="ignore")
-    if suffix in {".html", ".htm"}:
+    raw = data.decode("utf-8", errors="ignore")
+    if kind == "html":
         from bs4 import BeautifulSoup
 
-        raw = BeautifulSoup(raw, "html.parser").get_text("\n")
-    return [Document(page_content=clean_text(raw), metadata={"source": path.name, "title": title})]
+        soup = BeautifulSoup(raw, "html.parser")
+        for tag in soup(["script", "style", "nav", "header", "footer", "form"]):
+            tag.decompose()
+        raw = soup.get_text("\n")
+    return [Document(page_content=clean_text(raw), metadata=dict(metadata))]
+
+
+def kind_from_suffix(suffix: str) -> str:
+    suffix = suffix.lower()
+    if suffix == ".pdf":
+        return "pdf"
+    if suffix in {".html", ".htm"}:
+        return "html"
+    return "text"
+
+
+def load_file(path: Path) -> list[Document]:
+    meta = {"source": path.name, "title": path.stem.replace("_", " ")}
+    return parse_bytes(path.read_bytes(), kind_from_suffix(path.suffix), meta)
 
 
 def load_directory(source: Path) -> list[Document]:
