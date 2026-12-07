@@ -1,0 +1,169 @@
+"""API de l'assistant vocal d'éducation financière CEMAC.
+
+Endpoints :
+  GET  /health        état du service
+  POST /chat          question texte -> réponse sourcée
+  POST /voice         audio -> transcription -> réponse -> audio (+ minutage des mots)
+  POST /tts           texte -> audio (utile pour relire une réponse)
+  WS   /ws/chat       réponse texte en streaming
+"""
+
+import base64
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response
+from pydantic import BaseModel
+
+from src.config import Lang, get_settings
+from src.guardrails import DISCLAIMER, check_question, redact, refusal_message
+from src.memory import SessionStore
+from src.rag.chain import RagPipeline
+from src.rag.embeddings import build_embeddings
+from src.rag.llm import build_llm
+from src.rag.vectorstore import build_vectorstore
+from src.schemas import ChatRequest, ChatResponse, VoiceResponse
+from src.voice.asr import build_asr
+from src.voice.tts import build_tts
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+log = logging.getLogger("assistant")
+
+MAX_AUDIO_BYTES = 10 * 1024 * 1024
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    settings = get_settings()
+    embeddings = build_embeddings(settings)
+    store = build_vectorstore(settings, embeddings)
+    app.state.rag = RagPipeline(
+        store, build_llm(settings), top_k=settings.rag_top_k, min_score=settings.rag_min_score
+    )
+    app.state.sessions = SessionStore(settings.history_max_turns)
+    app.state.tts = build_tts(settings)
+    app.state.asr = None  # Whisper est lourd : chargé au premier appel /voice
+    log.info("Prêt (LLM=%s, store=%s)", settings.llm_provider, settings.vector_store)
+    yield
+
+
+app = FastAPI(title="Assistant vocal CEMAC", version="0.1.0", lifespan=lifespan)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=get_settings().cors_list,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+def _get_asr():
+    if app.state.asr is None:
+        app.state.asr = build_asr(get_settings())
+    return app.state.asr
+
+
+async def _answer(question: str, lang: Lang, session_id: str | None) -> ChatResponse:
+    sessions: SessionStore = app.state.sessions
+    sid = sessions.get_or_create(session_id)
+    log.info("question[%s] lang=%s: %s", sid[:8], lang, redact(question)[:200])
+
+    refusal = check_question(question)
+    if refusal:
+        return ChatResponse(
+            answer=refusal_message(refusal, lang), lang=lang, session_id=sid, refused=True
+        )
+
+    rag: RagPipeline = app.state.rag
+    result = await rag.answer(question, lang, sessions.history(sid))
+    sessions.add(sid, question, result.answer)
+    return ChatResponse(
+        answer=result.answer,
+        sources=result.sources,
+        lang=lang,
+        session_id=sid,
+        grounded=result.grounded,
+    )
+
+
+@app.get("/health")
+async def health() -> dict:
+    return {"status": "ok"}
+
+
+@app.get("/disclaimer")
+async def disclaimer(lang: Lang = "fr") -> dict:
+    return {"text": DISCLAIMER[lang]}
+
+
+@app.post("/chat", response_model=ChatResponse)
+async def chat(req: ChatRequest) -> ChatResponse:
+    return await _answer(req.question, req.lang, req.session_id)
+
+
+@app.post("/voice", response_model=VoiceResponse)
+async def voice(
+    audio: UploadFile = File(...),
+    lang: Lang = Form("fr"),
+    session_id: str | None = Form(None),
+) -> VoiceResponse:
+    data = await audio.read()
+    if not data:
+        raise HTTPException(400, "Fichier audio vide")
+    if len(data) > MAX_AUDIO_BYTES:
+        raise HTTPException(413, "Audio trop long")
+
+    transcript, _detected = _get_asr().transcribe(data, lang)
+    if not transcript:
+        raise HTTPException(422, "Aucune parole détectée")
+
+    resp = await _answer(transcript, lang, session_id)
+    audio_bytes, timings = await app.state.tts.synthesize(resp.answer, lang)
+    return VoiceResponse(
+        **resp.model_dump(),
+        transcript=transcript,
+        audio_base64=base64.b64encode(audio_bytes).decode() if audio_bytes else None,
+        word_timings=timings,
+    )
+
+
+class TTSRequest(BaseModel):
+    text: str
+    lang: Lang = "fr"
+
+
+@app.post("/tts")
+async def tts(req: TTSRequest) -> Response:
+    audio_bytes, _ = await app.state.tts.synthesize(req.text, req.lang)
+    return Response(content=audio_bytes, media_type="audio/mpeg")
+
+
+@app.websocket("/ws/chat")
+async def ws_chat(ws: WebSocket) -> None:
+    """Protocole : le client envoie {question, lang, session_id}; le serveur répond
+    {type: "sources"}, puis des {type: "token"}, puis {type: "done"}."""
+    await ws.accept()
+    sessions: SessionStore = app.state.sessions
+    try:
+        while True:
+            req = ChatRequest(**(await ws.receive_json()))
+            sid = sessions.get_or_create(req.session_id)
+            refusal = check_question(req.question)
+            if refusal:
+                await ws.send_json({"type": "token", "text": refusal_message(refusal, req.lang)})
+                await ws.send_json({"type": "done", "session_id": sid, "refused": True})
+                continue
+            full = []
+            async for part in app.state.rag.stream(req.question, req.lang, sessions.history(sid)):
+                if isinstance(part, list):
+                    await ws.send_json(
+                        {"type": "sources", "sources": [s.model_dump() for s in part]}
+                    )
+                else:
+                    full.append(part)
+                    await ws.send_json({"type": "token", "text": part})
+            sessions.add(sid, req.question, "".join(full))
+            await ws.send_json({"type": "done", "session_id": sid})
+    except WebSocketDisconnect:
+        pass

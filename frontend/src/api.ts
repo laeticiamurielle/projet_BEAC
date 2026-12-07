@@ -1,0 +1,69 @@
+import type { Lang } from "./i18n";
+
+const BASE = import.meta.env.VITE_API_URL || "/api";
+
+export interface Source {
+  title: string;
+  page: number | null;
+  excerpt: string;
+  score: number | null;
+}
+
+export interface WordTiming {
+  word: string;
+  offset_ms: number;
+  duration_ms: number;
+}
+
+export interface ChatResponse {
+  answer: string;
+  sources: Source[];
+  lang: Lang;
+  session_id: string;
+  grounded: boolean;
+  refused: boolean;
+}
+
+export interface VoiceResponse extends ChatResponse {
+  transcript: string;
+  audio_base64: string | null;
+  audio_mime: string;
+  word_timings: WordTiming[];
+}
+
+export async function sendText(question: string, lang: Lang, sessionId?: string) {
+  const r = await fetch(`${BASE}/chat`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ question, lang, session_id: sessionId }),
+  });
+  if (!r.ok) throw new Error(`chat ${r.status}`);
+  return (await r.json()) as ChatResponse;
+}
+
+export async function sendVoice(audio: Blob, lang: Lang, sessionId?: string) {
+  const form = new FormData();
+  form.append("audio", audio, "question.webm");
+  form.append("lang", lang);
+  if (sessionId) form.append("session_id", sessionId);
+  const r = await fetch(`${BASE}/voice`, { method: "POST", body: form });
+  if (!r.ok) throw new Error(`voice ${r.status}`);
+  return (await r.json()) as VoiceResponse;
+}
+
+export async function speak(text: string, lang: Lang): Promise<Blob> {
+  const r = await fetch(`${BASE}/tts`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text, lang }),
+  });
+  if (!r.ok) throw new Error(`tts ${r.status}`);
+  return r.blob();
+}
+
+export function base64ToBlob(b64: string, mime: string): Blob {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: mime });
+}

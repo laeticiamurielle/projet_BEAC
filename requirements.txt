@@ -1,0 +1,23 @@
+# API
+fastapi>=0.115
+uvicorn[standard]>=0.30
+python-multipart>=0.0.9
+pydantic-settings>=2.4
+
+# RAG (LangChain)
+langchain-core>=0.3
+langchain-text-splitters>=0.3
+langchain-community>=0.3
+langchain-chroma>=0.1
+langchain-huggingface>=0.1
+pypdf>=4.3
+beautifulsoup4>=4.12
+
+# Fournisseurs LLM (n'installer que celui utilisé)
+langchain-openai>=0.2
+langchain-anthropic>=0.2
+langchain-ollama>=0.2
+
+# Voix
+faster-whisper>=1.0
+edge-tts>=7.0

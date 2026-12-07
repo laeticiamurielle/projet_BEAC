@@ -1,0 +1,12 @@
+# Dépendances légères pour la CI : pas de modèle à télécharger
+fastapi>=0.115
+uvicorn>=0.30
+python-multipart>=0.0.9
+pydantic-settings>=2.4
+langchain-core>=0.3
+langchain-text-splitters>=0.3
+numpy>=1.26
+httpx>=0.27
+pytest>=8
+pytest-asyncio>=0.23
+ruff>=0.6
