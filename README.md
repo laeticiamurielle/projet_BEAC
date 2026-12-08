@@ -51,6 +51,24 @@ make run
 make front
 ```
 
+### Sous Windows (sans `make`)
+
+`make` n'existe pas par défaut sous Windows : lancez directement les commandes équivalentes.
+
+```powershell
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+copy .env.example .env
+python scripts/sync.py                 # = make sync
+uvicorn app:app --reload --port 8000   # = make run
+cd frontend; npm install; npm run dev  # = make front
+```
+
+La première synchronisation télécharge le modèle d'embeddings (`multilingual-e5-small`,
+quelques centaines de Mo) depuis Hugging Face : il faut une connexion Internet, puis il reste
+en cache. Pour tester sans téléchargement, mettez `EMBEDDING_PROVIDER=fake` dans `.env`.
+
 Pour essayer sans clé ni modèle : `LLM_PROVIDER=fake`, `EMBEDDING_PROVIDER=fake`,
 `ASR_PROVIDER=fake`, `TTS_PROVIDER=fake` (réponses extractives, pas de voix).
 
