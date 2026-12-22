@@ -1,5 +1,7 @@
 """Prompts système (FR/EN)."""
 
+from src.config import Lang
+
 SYSTEM_PROMPT = {
     "fr": """Tu es une assistante d'éducation financière et de protection des consommateurs \
 pour la zone CEMAC (Cameroun, Centrafrique, Congo, Gabon, Guinée équatoriale, Tchad).
@@ -28,7 +30,9 @@ account number).
 French: translate the content into English.""",
 }
 
-USER_TEMPLATE = """CONTEXTE / CONTEXT:
+USER_TEMPLATE = """DOMAINE / DOMAIN: {domain}
+
+CONTEXTE / CONTEXT:
 {context}
 
 HISTORIQUE / HISTORY:
@@ -36,10 +40,36 @@ HISTORIQUE / HISTORY:
 
 QUESTION: {question}"""
 
-NO_ANSWER = {
+_NO_ANSWER = {
     "fr": "Je n'ai pas trouvé d'information fiable sur ce point dans les documents officiels dont "
-    "je dispose. Je vous conseille de vous rapprocher de votre établissement financier ou des "
-    "services compétents de la BEAC ou de la COBAC.",
+    "je dispose. Je vous conseille de vous rapprocher de {contact}.",
     "en": "I couldn't find reliable information on this in the official documents available to "
-    "me. Please contact your financial institution or the relevant BEAC or COBAC services.",
+    "me. Please contact {contact}.",
 }
+
+_DEFAULT_CONTACT = {
+    "fr": "votre établissement financier ou des services compétents de la BEAC ou de la COBAC",
+    "en": "your financial institution or the relevant BEAC or COBAC services",
+}
+_CONTACTS = {
+    "assurance": {
+        "fr": "votre assureur ou des services compétents de la CIMA",
+        "en": "your insurer or the relevant CIMA services",
+    },
+    "prevoyance_sociale": {
+        "fr": "votre organisme de prévoyance sociale",
+        "en": "your social security institution",
+    },
+    "marche_financier": {
+        "fr": "votre intermédiaire financier ou des services compétents de la COSUMAF",
+        "en": "your financial intermediary or the relevant COSUMAF services",
+    },
+}
+
+
+def no_answer(lang: Lang, segments: list[str]) -> str:
+    """Aveu d'ignorance, avec l'interlocuteur du segment quand la question n'en vise qu'un."""
+    contact = _DEFAULT_CONTACT
+    if len(segments) == 1:
+        contact = _CONTACTS.get(segments[0], _DEFAULT_CONTACT)
+    return _NO_ANSWER[lang].format(contact=contact[lang])

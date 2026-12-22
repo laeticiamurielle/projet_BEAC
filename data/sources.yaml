@@ -6,6 +6,8 @@
 #   url          page HTML ou PDF (obligatoire)
 #   title        titre affiché comme source (sinon : nom du fichier)
 #   institution  BEAC, COBAC, ... (métadonnée)
+#   segment      assurance | banque_microfinance | prevoyance_sociale | marche_financier |
+#                organismes_paiement | transversal (sinon : déduit du titre et de l'institution)
 #   follow_pdfs  true = indexer aussi les PDF liés depuis cette page (mêmes domaines)
 #   max_pdfs     nombre maximum de PDF suivis (défaut 30)
 

@@ -1,0 +1,30 @@
+# Questions de référence : segment attendu pour chacune (null = aucun segment particulier).
+# Utilisé par scripts/evaluer_segments.py. À compléter avec de vraies questions d'usagers.
+- {question: "Mon assureur refuse de m'indemniser après un accident, que faire ?", segment: assurance}
+- {question: "Quel est le délai pour déclarer un sinistre ?", segment: assurance}
+- {question: "Quel est le rôle de la CIMA ?", segment: assurance}
+- {question: "Que se passe-t-il si je ne paie pas ma prime à temps ?", segment: assurance}
+- {question: "How do I cancel my insurance policy?", segment: assurance}
+- {question: "Comment ouvrir un compte dans une banque ?", segment: banque_microfinance}
+- {question: "Quels services bancaires sont gratuits ?", segment: banque_microfinance}
+- {question: "Qu'est-ce que le taux effectif global d'un crédit ?", segment: banque_microfinance}
+- {question: "Quelles sont les catégories d'établissements de microfinance ?", segment: banque_microfinance}
+- {question: "Combien de devises puis-je emporter en voyage hors de la CEMAC ?", segment: banque_microfinance}
+- {question: "J'ai émis un chèque sans provision, qu'est-ce que je risque ?", segment: banque_microfinance}
+- {question: "Can my bank charge fees to close my account?", segment: banque_microfinance}
+- {question: "Quel est le rôle de la CIPRES ?", segment: prevoyance_sociale}
+- {question: "À quel âge puis-je toucher ma pension de retraite ?", segment: prevoyance_sociale}
+- {question: "Mon employeur ne verse pas mes cotisations, que faire ?", segment: prevoyance_sociale}
+- {question: "Who supervises social security institutions?", segment: prevoyance_sociale}
+- {question: "Comment acheter des actions à la BVMAC ?", segment: marche_financier}
+- {question: "Quel est le rôle de la COSUMAF ?", segment: marche_financier}
+- {question: "Qu'est-ce qu'un fonds commun de placement ?", segment: marche_financier}
+- {question: "Quelle différence entre une action et une obligation ?", segment: marche_financier}
+- {question: "How does the regional stock exchange work?", segment: marche_financier}
+- {question: "J'ai envoyé de l'argent par mobile money au mauvais numéro, que faire ?", segment: organismes_paiement}
+- {question: "Qu'est-ce qu'un établissement de paiement ?", segment: organismes_paiement}
+- {question: "À quoi sert la carte GIMAC ?", segment: organismes_paiement}
+- {question: "La monnaie électronique est-elle garantie ?", segment: organismes_paiement}
+- {question: "Is my mobile wallet balance protected?", segment: organismes_paiement}
+- {question: "Qu'est-ce que l'inclusion financière ?", segment: null}
+- {question: "Quels pays font partie de la CEMAC ?", segment: null}

@@ -3,18 +3,23 @@
 from pydantic import BaseModel, Field
 
 from src.config import Lang
+from src.rag.segments import Segment
 
 
 class ChatRequest(BaseModel):
     question: str = Field(..., min_length=1, max_length=2000)
     lang: Lang = "fr"
     session_id: str | None = None
+    segment: Segment | None = Field(
+        None, description="Impose le segment ; sinon il est déduit de la question"
+    )
 
 
 class Source(BaseModel):
     title: str
     url: str | None = None
     page: int | None = None
+    segment: str | None = None
     excerpt: str
     score: float | None = None
 
@@ -22,6 +27,7 @@ class Source(BaseModel):
 class ChatResponse(BaseModel):
     answer: str
     sources: list[Source] = []
+    segments: list[str] = Field([], description="Segments consultés ; vide = toute la base")
     lang: Lang
     session_id: str
     grounded: bool = Field(

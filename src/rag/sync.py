@@ -3,7 +3,7 @@
 Pour chaque source (fichier local de data/raw ou URL de data/sources.yaml) :
   - on calcule l'empreinte SHA-256 du contenu ;
   - nouvelle source  -> indexée ;
-  - source modifiée  -> anciens chunks supprimés, nouvelle version indexée ;
+  - source modifiée (contenu ou segment) -> anciens chunks supprimés, nouvelle version indexée ;
   - source disparue  -> chunks supprimés ;
   - source inchangée -> rien.
 L'état est conservé dans un manifeste JSON (source -> empreinte, ids des chunks, date).
@@ -18,6 +18,12 @@ from pathlib import Path
 from langchain_core.vectorstores import VectorStore
 
 from src.rag.ingest import SUPPORTED, kind_from_suffix, parse_bytes, split_documents
+from src.rag.segments import (
+    TRANSVERSAL,
+    segment_from_folder,
+    segment_from_name,
+    segment_from_path,
+)
 from src.rag.web import FetchedDoc
 
 
@@ -36,6 +42,7 @@ class SyncReport:
     removed: list[str] = field(default_factory=list)
     unchanged: int = 0
     errors: list[str] = field(default_factory=list)
+    by_segment: dict[str, list[str]] = field(default_factory=dict)  # segment -> sources indexées
 
     def summary(self) -> str:
         return (
@@ -50,6 +57,11 @@ def sha256(data: bytes) -> str:
 
 
 def local_sources(root: Path) -> list[RawSource]:
+    """Fichiers de data/raw, rattachés à leur segment.
+
+    Un même document présent en vrac et dans un dossier de segment n'est gardé que dans le
+    dossier : sinon ses extraits occuperaient plusieurs places parmi les résultats.
+    """
     out = []
     if not root.exists():
         return out
@@ -61,10 +73,29 @@ def local_sources(root: Path) -> list[RawSource]:
                     key=key,
                     data=path.read_bytes(),
                     kind=kind_from_suffix(path.suffix),
-                    metadata={"source": path.name, "title": path.stem.replace("_", " ")},
+                    metadata={
+                        "source": path.name,
+                        "title": path.stem.replace("_", " "),
+                        "segment": segment_from_path(key),
+                    },
                 )
             )
-    return out
+    return _without_copies(out)
+
+
+def _without_copies(sources: list[RawSource]) -> list[RawSource]:
+    filed = {sha256(s.data) for s in sources if segment_from_folder(s.key)}
+    seen: set[tuple[str, str]] = set()
+    kept = []
+    for s in sources:
+        digest = sha256(s.data)
+        if digest in filed and not segment_from_folder(s.key):
+            continue
+        if (digest, s.metadata["segment"]) in seen:
+            continue
+        seen.add((digest, s.metadata["segment"]))
+        kept.append(s)
+    return kept
 
 
 def web_sources(docs: list[FetchedDoc]) -> list[RawSource]:
@@ -77,6 +108,9 @@ def web_sources(docs: list[FetchedDoc]) -> list[RawSource]:
                 "source": d.url,
                 "url": d.url,
                 "title": d.title,
+                "segment": d.segment
+                or segment_from_name(f"{d.title} {d.institution or ''}")
+                or TRANSVERSAL,
                 **({"institution": d.institution} if d.institution else {}),
             },
         )
@@ -124,7 +158,8 @@ def sync(
         seen.add(src.key)
         digest = sha256(src.data)
         previous = manifest.entries.get(src.key)
-        if previous and previous["sha256"] == digest:
+        segment = src.metadata.get("segment", TRANSVERSAL)
+        if previous and previous["sha256"] == digest and previous.get("segment") == segment:
             report.unchanged += 1
             continue
         try:
@@ -138,7 +173,9 @@ def sync(
             c.metadata["sha256"] = digest[:12]
             if e5_prefix:
                 c.page_content = f"passage: {c.page_content}"
-        ids = _chunk_ids(src.key, digest, len(chunks))
+        # Le segment entre dans l'identifiant : reclasser un document crée de nouveaux ids, que
+        # la suppression de l'ancienne version ci-dessous n'efface donc pas.
+        ids = _chunk_ids(src.key, sha256(f"{digest}|{segment}".encode()), len(chunks))
 
         # Ajout de la nouvelle version AVANT suppression de l'ancienne : pas de trou.
         if chunks:
@@ -148,7 +185,12 @@ def sync(
             report.updated.append(src.key)
         else:
             report.added.append(src.key)
-        manifest.entries[src.key] = {"sha256": digest, "ids": ids, "indexed_at": now}
+        manifest.entries[src.key] = {
+            "sha256": digest,
+            "segment": segment,
+            "ids": ids,
+            "indexed_at": now,
+        }
 
     candidates = set(manifest.entries) if prune_keys is None else prune_keys
     for key in sorted(candidates - seen):
@@ -156,6 +198,9 @@ def sync(
         if entry and entry.get("ids"):
             store.delete(ids=entry["ids"])
         report.removed.append(key)
+
+    for key, entry in sorted(manifest.entries.items()):
+        report.by_segment.setdefault(entry.get("segment", TRANSVERSAL), []).append(key)
 
     manifest.save()
     return report
