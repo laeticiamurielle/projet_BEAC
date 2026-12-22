@@ -10,6 +10,11 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 SUPPORTED = {".pdf", ".txt", ".md", ".html", ".htm"}
 
 
+def is_document(path: Path) -> bool:
+    """Fichier à indexer. Les README décrivent les dossiers : ce ne sont pas des sources."""
+    return path.is_file() and path.suffix.lower() in SUPPORTED and path.stem.lower() != "readme"
+
+
 def clean_text(text: str) -> str:
     text = text.replace(" ", " ")
     text = re.sub(r"-\n(\w)", r"\1", text)  # mots coupés en fin de ligne
@@ -69,7 +74,7 @@ def load_file(path: Path) -> list[Document]:
 def load_directory(source: Path) -> list[Document]:
     docs: list[Document] = []
     for path in sorted(source.rglob("*")):
-        if path.is_file() and path.suffix.lower() in SUPPORTED:
+        if is_document(path):
             docs.extend(load_file(path))
     return [d for d in docs if d.page_content]
 

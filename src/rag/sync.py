@@ -17,7 +17,7 @@ from pathlib import Path
 
 from langchain_core.vectorstores import VectorStore
 
-from src.rag.ingest import SUPPORTED, kind_from_suffix, parse_bytes, split_documents
+from src.rag.ingest import is_document, kind_from_suffix, parse_bytes, split_documents
 from src.rag.segments import (
     TRANSVERSAL,
     segment_from_folder,
@@ -66,7 +66,7 @@ def local_sources(root: Path) -> list[RawSource]:
     if not root.exists():
         return out
     for path in sorted(root.rglob("*")):
-        if path.is_file() and path.suffix.lower() in SUPPORTED:
+        if is_document(path):
             key = path.relative_to(root).as_posix()
             out.append(
                 RawSource(

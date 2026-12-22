@@ -165,3 +165,15 @@ def test_index_built_before_segmentation_is_upgraded(raw_sync, tmp_path):
     assert run().updated == ["CODE-CIMA.md"]
     assert len(store.store) == 1 and "ancien" not in store.store
     assert run().unchanged == 1
+
+
+def test_raw_accepts_subfolders_pdf_and_txt_but_not_readme(raw_sync):
+    from tests.test_sync import _pdf_bytes
+
+    raw, _, run = raw_sync
+    folder = raw / "Assurance" / "CIMA"
+    folder.mkdir(parents=True)
+    (folder / "code.pdf").write_bytes(_pdf_bytes("Texte de test"))
+    (raw / "Assurance" / "page web.txt").write_text("Texte de test.", encoding="utf-8")
+    (raw / "README.md").write_text("Mode d'emploi du dossier.", encoding="utf-8")
+    assert run().by_segment == {"assurance": ["Assurance/CIMA/code.pdf", "Assurance/page web.txt"]}
