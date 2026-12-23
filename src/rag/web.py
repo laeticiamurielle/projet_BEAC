@@ -11,6 +11,8 @@ from urllib.parse import urljoin, urlparse
 
 import yaml
 
+from src.rag.segments import LABELS
+
 USER_AGENT = "assistant-vocal-cemac/0.1 (education financiere)"
 MAX_BYTES = 30 * 1024 * 1024
 
@@ -20,6 +22,7 @@ class WebSource:
     url: str
     title: str | None = None
     institution: str | None = None
+    segment: str | None = None  # sinon déduit du titre et de l'institution
     follow_pdfs: bool = False  # indexer aussi les PDF liés depuis la page
     max_pdfs: int = 30
 
@@ -31,6 +34,7 @@ class FetchedDoc:
     kind: str  # 'pdf' | 'html' | 'text'
     title: str
     institution: str | None = None
+    segment: str | None = None
     extra: dict = field(default_factory=dict)
 
 
@@ -57,6 +61,9 @@ def load_sources(path: Path) -> tuple[list[WebSource], set[str]]:
         return [], set()
     cfg = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     sources = [WebSource(**s) for s in cfg.get("sources", []) or []]
+    for s in sources:
+        if s.segment and s.segment not in LABELS:
+            raise ValueError(f"Segment inconnu pour {s.url} : {s.segment}")
     domains = set(cfg.get("allowed_domains", []) or [])
     domains |= {urlparse(s.url).hostname or "" for s in sources}
     return sources, domains
@@ -106,7 +113,7 @@ def collect(
             continue
         kind = _kind(src.url, ct)
         title = src.title or Path(urlparse(src.url).path).stem or src.url
-        docs.append(FetchedDoc(src.url, data, kind, title, src.institution))
+        docs.append(FetchedDoc(src.url, data, kind, title, src.institution, src.segment))
 
         if src.follow_pdfs and kind == "html":
             for link, text in _pdf_links(data, src.url)[: src.max_pdfs]:
@@ -118,5 +125,7 @@ def collect(
                     errors.append(f"{link} : {exc}")
                     continue
                 pdf_title = text or Path(urlparse(link).path).stem.replace("_", " ")
-                docs.append(FetchedDoc(link, pdf, _kind(link, pct), pdf_title, src.institution))
+                docs.append(
+                    FetchedDoc(link, pdf, _kind(link, pct), pdf_title, src.institution, src.segment)
+                )
     return docs, errors

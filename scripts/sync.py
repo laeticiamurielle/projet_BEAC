@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.config import get_settings  # noqa: E402
 from src.rag.embeddings import build_embeddings  # noqa: E402
+from src.rag.segments import LABELS, TRANSVERSAL  # noqa: E402
 from src.rag.sync import run_full_sync  # noqa: E402
 from src.rag.vectorstore import build_vectorstore  # noqa: E402
 
@@ -47,6 +48,13 @@ def main() -> None:
     for e in report.errors:
         print(f"  ! {e}", file=sys.stderr)
     print(report.summary())
+    print("\nDocuments par segment :")
+    for seg, label in LABELS.items():
+        print(f"  {label['fr']} : {len(report.by_segment.get(seg, []))}")
+    if unfiled := report.by_segment.get(TRANSVERSAL):
+        print("\nTransversaux (consultés pour toutes les questions, à ranger si besoin) :")
+        for k in unfiled:
+            print(f"  - {k}")
     sys.exit(1 if report.errors else 0)
 
 

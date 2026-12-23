@@ -36,6 +36,7 @@ from src.memory import SessionStore
 from src.rag.chain import RagPipeline
 from src.rag.embeddings import build_embeddings
 from src.rag.llm import build_llm
+from src.rag.segments import Segment
 from src.rag.sync import SyncReport, run_full_sync
 from src.rag.vectorstore import build_vectorstore
 from src.schemas import ChatRequest, ChatResponse, VoiceResponse
@@ -115,7 +116,9 @@ def _get_asr():
     return app.state.asr
 
 
-async def _answer(question: str, lang: Lang, session_id: str | None) -> ChatResponse:
+async def _answer(
+    question: str, lang: Lang, session_id: str | None, segment: str | None = None
+) -> ChatResponse:
     sessions: SessionStore = app.state.sessions
     sid = sessions.get_or_create(session_id)
     log.info("question[%s] lang=%s: %s", sid[:8], lang, redact(question)[:200])
@@ -127,11 +130,12 @@ async def _answer(question: str, lang: Lang, session_id: str | None) -> ChatResp
         )
 
     rag: RagPipeline = app.state.rag
-    result = await rag.answer(question, lang, sessions.history(sid))
+    result = await rag.answer(question, lang, sessions.history(sid), segment)
     sessions.add(sid, question, result.answer)
     return ChatResponse(
         answer=result.answer,
         sources=result.sources,
+        segments=result.segments,
         lang=lang,
         session_id=sid,
         grounded=result.grounded,
@@ -150,7 +154,7 @@ async def disclaimer(lang: Lang = "fr") -> dict:
 
 @app.post("/chat", response_model=ChatResponse)
 async def chat(req: ChatRequest) -> ChatResponse:
-    return await _answer(req.question, req.lang, req.session_id)
+    return await _answer(req.question, req.lang, req.session_id, req.segment)
 
 
 @app.post("/voice", response_model=VoiceResponse)
@@ -158,6 +162,7 @@ async def voice(
     audio: UploadFile = File(...),
     lang: Lang = Form("fr"),
     session_id: str | None = Form(None),
+    segment: Segment | None = Form(None),
 ) -> VoiceResponse:
     data = await audio.read()
     if not data:
@@ -169,7 +174,7 @@ async def voice(
     if not transcript:
         raise HTTPException(422, "Aucune parole détectée")
 
-    resp = await _answer(transcript, lang, session_id)
+    resp = await _answer(transcript, lang, session_id, segment)
     audio_bytes, timings = await app.state.tts.synthesize(resp.answer, lang)
     return VoiceResponse(
         **resp.model_dump(),
@@ -225,7 +230,9 @@ async def ws_chat(ws: WebSocket) -> None:
                 await ws.send_json({"type": "done", "session_id": sid, "refused": True})
                 continue
             full = []
-            async for part in app.state.rag.stream(req.question, req.lang, sessions.history(sid)):
+            async for part in app.state.rag.stream(
+                req.question, req.lang, sessions.history(sid), req.segment
+            ):
                 if isinstance(part, list):
                     await ws.send_json(
                         {"type": "sources", "sources": [s.model_dump() for s in part]}

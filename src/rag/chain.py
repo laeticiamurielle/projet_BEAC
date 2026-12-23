@@ -9,7 +9,9 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.vectorstores import VectorStore
 
 from src.config import Lang
-from src.rag.prompts import NO_ANSWER, SYSTEM_PROMPT, USER_TEMPLATE
+from src.rag.prompts import SYSTEM_PROMPT, USER_TEMPLATE, no_answer
+from src.rag.segments import LABELS, TRANSVERSAL, route_question
+from src.rag.vectorstore import segment_filter
 from src.schemas import Source
 
 
@@ -18,6 +20,7 @@ class RagAnswer:
     answer: str
     sources: list[Source] = field(default_factory=list)
     grounded: bool = True
+    segments: list[str] = field(default_factory=list)
 
 
 def _strip_prefix(text: str) -> str:
@@ -33,9 +36,29 @@ class RagPipeline:
         self.top_k = top_k
         self.min_score = min_score
 
-    def retrieve(self, question: str) -> list[tuple[Document, float]]:
-        hits = self.store.similarity_search_with_relevance_scores(question, k=self.top_k)
+    def retrieve(
+        self, question: str, segments: list[str] | None = None
+    ) -> list[tuple[Document, float]]:
+        """Cherche dans les segments donnés, ou dans toute la base si la liste est vide.
+
+        Les documents transversaux, volumineux et généraux, n'occupent qu'un quart des places :
+        sinon ils évinceraient les textes du segment.
+        """
+        hits = self._search(question, segments) if segments else []
+        if hits:
+            n_transversal = self.top_k // 4
+            shared = self._search(question, [TRANSVERSAL])[:n_transversal]
+            hits = hits[: self.top_k - len(shared)] + shared
+            hits.sort(key=lambda hit: hit[1], reverse=True)
+        else:  # pas de segment, ou segment encore absent de l'index
+            hits = self._search(question)
         return [(d, s) for d, s in hits if s >= self.min_score]
+
+    def _search(
+        self, question: str, segments: list[str] | None = None
+    ) -> list[tuple[Document, float]]:
+        where = {"filter": segment_filter(self.store, segments)} if segments else {}
+        return self.store.similarity_search_with_relevance_scores(question, k=self.top_k, **where)
 
     @staticmethod
     def _format_context(hits: list[tuple[Document, float]]) -> str:
@@ -58,17 +81,19 @@ class RagPipeline:
                 title=d.metadata.get("title", d.metadata.get("source", "?")),
                 url=d.metadata.get("url"),
                 page=d.metadata.get("page"),
+                segment=d.metadata.get("segment"),
                 excerpt=_strip_prefix(d.page_content)[:300],
                 score=round(s, 3),
             )
             for d, s in hits
         ]
 
-    def _messages(self, question: str, lang: Lang, hits, history) -> list:
+    def _messages(self, question: str, lang: Lang, hits, history, segments) -> list:
         return [
             SystemMessage(SYSTEM_PROMPT[lang]),
             HumanMessage(
                 USER_TEMPLATE.format(
+                    domain=", ".join(LABELS[s][lang] for s in segments) or "-",
                     context=self._format_context(hits),
                     history=self._format_history(history),
                     question=question,
@@ -77,24 +102,38 @@ class RagPipeline:
         ]
 
     async def answer(
-        self, question: str, lang: Lang, history: list[tuple[str, str]] | None = None
+        self,
+        question: str,
+        lang: Lang,
+        history: list[tuple[str, str]] | None = None,
+        segment: str | None = None,
     ) -> RagAnswer:
-        hits = self.retrieve(question)
+        """segment : imposé par l'appelant ; sinon déduit de la question."""
+        segments = [segment] if segment else route_question(question, history)
+        hits = self.retrieve(question, segments)
         if not hits:
-            return RagAnswer(answer=NO_ANSWER[lang], grounded=False)
-        msg = await self.llm.ainvoke(self._messages(question, lang, hits, history or []))
-        return RagAnswer(answer=str(msg.content).strip(), sources=self._sources(hits))
+            return RagAnswer(answer=no_answer(lang, segments), grounded=False, segments=segments)
+        msg = await self.llm.ainvoke(self._messages(question, lang, hits, history or [], segments))
+        return RagAnswer(
+            answer=str(msg.content).strip(), sources=self._sources(hits), segments=segments
+        )
 
     async def stream(
-        self, question: str, lang: Lang, history: list[tuple[str, str]] | None = None
+        self,
+        question: str,
+        lang: Lang,
+        history: list[tuple[str, str]] | None = None,
+        segment: str | None = None,
     ) -> AsyncIterator[str | list[Source]]:
         """Produit d'abord la liste des sources, puis les morceaux de texte."""
-        hits = self.retrieve(question)
+        segments = [segment] if segment else route_question(question, history)
+        hits = self.retrieve(question, segments)
         if not hits:
             yield []
-            yield NO_ANSWER[lang]
+            yield no_answer(lang, segments)
             return
         yield self._sources(hits)
-        async for chunk in self.llm.astream(self._messages(question, lang, hits, history or [])):
+        messages = self._messages(question, lang, hits, history or [], segments)
+        async for chunk in self.llm.astream(messages):
             if chunk.content:
                 yield str(chunk.content)
