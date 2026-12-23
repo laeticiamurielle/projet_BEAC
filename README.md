@@ -120,8 +120,8 @@ Chaque document appartient à un segment, et l'assistante cherche d'abord dans c
 | Marché financier | `marche_financier/` | BVMAC, COSUMAF, fonds d'investissement |
 | Organismes de paiement | `organismes_paiement/` | établissements de paiement, GIMAC |
 
-- **Classement.** Le dossier décide ; les sous-dossiers sont libres, et des noms comme
-  `Marché financier` sont reconnus. Un fichier laissé en vrac est classé d'après son nom. Sinon il
+- **Classement.** Le dossier décide (à créer) ; les sous-dossiers sont libres, et des noms
+  comme `SEGMENT ASSURANCE` ou `Marché financier` sont reconnus. Un fichier laissé en vrac est classé d'après son nom. Sinon il
   est « transversal » : consulté pour toutes les questions, dans la limite d'un quart des extraits.
   `make sync` affiche le résultat. Un fichier rangé dont une copie reste en vrac n'est indexé
   qu'une fois.

@@ -39,7 +39,7 @@ _DOCUMENT_RULES: list[tuple[str, re.Pattern[str]]] = [
     ("prevoyance_sociale", re.compile(r"\b(prevoyance|cipres|securite sociale|cnps|cnss)\b")),
     (
         "marche_financier",
-        re.compile(r"\b(marches? financiers?|bourse|bvmac|cosumaf|fonds? d investissement)\b"),
+        re.compile(r"\b(marche(r|s)? financiers?|bourse|bvmac|cosumaf|fonds? d investissement)\b"),
     ),
     (
         "organismes_paiement",

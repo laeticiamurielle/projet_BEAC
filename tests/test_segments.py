@@ -23,6 +23,11 @@ EVALUATION = Path(__file__).parents[1] / "data" / "evaluation_segments.yaml"
         ("Marché financier/COSUMAF/texte.pdf", "marche_financier"),
         ("organisme de prévoyance sociale/texte.pdf", "prevoyance_sociale"),
         ("organisme de paiement/Etablissement de Paiement/x.pdf", "organismes_paiement"),
+        ("SEGMENT ASSURANCE/x.pdf", "assurance"),
+        ("SEGMENT BANCAIRE ET MICROFINANCE/x.pdf", "banque_microfinance"),
+        ("SEGMENT DES ORGANISMES DE PREVOYANCE SOCIALE/x.pdf", "prevoyance_sociale"),
+        ("SEGMENT DU MARCHER FINANCIER/FOND D'INVESTISSEMENT/x.pdf", "marche_financier"),
+        ("SEGMENT ETABLISSEMENT DE PAIEMENT/x.pdf", "organismes_paiement"),
         ("transversal/CODE-CIMA-2019.pdf", "transversal"),
         # En vrac : le nom du fichier.
         ("CODE-CIMA-2019.pdf", "assurance"),

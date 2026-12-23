@@ -8,9 +8,6 @@ venv/
 data/chroma/
 data/raw/*
 !data/raw/README.md
-!data/raw/*/
-data/raw/*/*
-!data/raw/*/.gitkeep
 !data/sources.yaml
 *.log
 node_modules/
