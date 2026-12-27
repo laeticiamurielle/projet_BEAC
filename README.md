@@ -146,6 +146,9 @@ page avec celle de la dernière synchronisation (`data/chroma/manifest.json`), p
 Si un site est inaccessible pendant la synchronisation, ses documents déjà indexés sont
 conservés (une panne ne vide pas l'index), et l'erreur est signalée.
 
+Une synchronisation interrompue (coupure, Ctrl + C) reprend où elle s'était arrêtée : relancer la
+même commande. Sur un PC qui chauffe, `python scripts/sync.py --threads 2` ménage le processeur.
+
 `make reindex` reconstruit tout l'index depuis zéro (après un changement de modèle
 d'embeddings ou de taille de chunks, par exemple).
 
