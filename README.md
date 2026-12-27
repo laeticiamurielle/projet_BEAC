@@ -22,9 +22,11 @@ src/
   memory.py            historique de session (en mémoire, borné, non persisté)
   rag/                 ingestion, embeddings, base vectorielle, prompts, LLM, pipeline
   voice/               ASR (faster-whisper) et TTS (edge-tts) avec minutage des mots
+  rag/segments.py      segments de la base et orientation des questions
   rag/web.py           collecte des documents en ligne (liste blanche d'URL)
   rag/sync.py          mise à jour incrémentale de l'index (empreintes SHA-256)
 scripts/sync.py        synchronisation de l'index (make sync / make reindex)
+scripts/evaluer_segments.py  mesure de la recherche avec et sans segmentation
 data/raw/              documents locaux validés (non versionnés)
 data/sources.yaml      liste blanche des URL officielles à indexer
 tests/                 tests hors-ligne (aucun modèle ni clé API requis)
@@ -106,6 +108,30 @@ façons d'ajouter des documents.
    indexés, s'ils sont sur un domaine autorisé. Il n'y a **pas de recherche web libre** :
    une URL hors de la liste est ignorée. Le lien s'affiche comme source dans l'interface.
 
+### Segmentation de la base
+
+Chaque document appartient à un segment, et l'assistante cherche d'abord dans celui de la question.
+
+| Segment | Dossier dans `data/raw/` | Exemples |
+|---|---|---|
+| Assurance | `assurance/` | CIMA, CRCA |
+| Banque et microfinance | `banque_microfinance/` | BEAC, COBAC, CIP, BIC, TEG, changes |
+| Prévoyance sociale | `prevoyance_sociale/` | CIPRES |
+| Marché financier | `marche_financier/` | BVMAC, COSUMAF, fonds d'investissement |
+| Organismes de paiement | `organismes_paiement/` | établissements de paiement, GIMAC |
+
+- **Classement.** Le dossier décide (à créer) ; les sous-dossiers sont libres, et des noms
+  comme `SEGMENT ASSURANCE` ou `Marché financier` sont reconnus. Un fichier laissé en vrac est classé d'après son nom. Sinon il
+  est « transversal » : consulté pour toutes les questions, dans la limite d'un quart des extraits.
+  `make sync` affiche le résultat. Un fichier rangé dont une copie reste en vrac n'est indexé
+  qu'une fois.
+- **Orientation des questions.** Des mots-clés FR/EN (`src/rag/segments.py`) donnent un ou deux
+  segments. Sans indice suffisant, la recherche porte sur toute la base. Une relance courte garde
+  le segment précédent. L'API accepte aussi un champ `segment` pour l'imposer.
+- **Mesure.** `python scripts/evaluer_segments.py` compare les extraits trouvés avec et sans
+  segmentation, sur les questions de `data/evaluation_segments.yaml` (à compléter avec de vraies
+  questions).
+
 **Mises à jour.** `make sync` compare l'empreinte (SHA-256) de chaque fichier et de chaque
 page avec celle de la dernière synchronisation (`data/chroma/manifest.json`), puis :
 
@@ -113,6 +139,7 @@ page avec celle de la dernière synchronisation (`data/chroma/manifest.json`), p
 |---|---|
 | nouveau document | indexé |
 | document modifié (fichier remplacé, page ou PDF changé en ligne) | nouvelle version indexée, **ancienne version supprimée** de l'index |
+| document changé de segment | réindexé dans son nouveau segment |
 | fichier supprimé de `data/raw/` ou URL retirée de `sources.yaml` | supprimé de l'index |
 | document inchangé | rien (pas de recalcul) |
 

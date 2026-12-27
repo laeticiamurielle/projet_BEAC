@@ -15,6 +15,13 @@ class MemoryStore(InMemoryVectorStore):
         return lambda score: score
 
 
+def segment_filter(store: VectorStore, segments: list[str]):
+    """Filtre sur la métadonnée `segment`, dans le format attendu par la base."""
+    if isinstance(store, InMemoryVectorStore):
+        return lambda doc: doc.metadata.get("segment") in segments
+    return {"segment": {"$in": segments}}
+
+
 def build_vectorstore(settings: Settings, embeddings: Embeddings) -> VectorStore:
     if settings.vector_store == "memory":
         return MemoryStore(embedding=embeddings)
