@@ -122,7 +122,8 @@ Chaque document appartient à un segment, et l'assistante cherche d'abord dans c
 
 - **Classement.** Le dossier décide (à créer) ; les sous-dossiers sont libres, et des noms
   comme `SEGMENT ASSURANCE` ou `Marché financier` sont reconnus. Un fichier laissé en vrac est classé d'après son nom. Sinon il
-  est « transversal » : consulté pour toutes les questions, dans la limite d'un quart des extraits.
+  est « transversal » : consulté pour toutes les questions, dans la limite d'un quart des extraits et s'il est
+  plus pertinent que ceux du segment.
   `make sync` affiche le résultat. Un fichier rangé dont une copie reste en vrac n'est indexé
   qu'une fois.
 - **Orientation des questions.** Des mots-clés FR/EN (`src/rag/segments.py`) donnent un ou deux
@@ -148,6 +149,9 @@ conservés (une panne ne vide pas l'index), et l'erreur est signalée.
 
 Une synchronisation interrompue (coupure, Ctrl + C) reprend où elle s'était arrêtée : relancer la
 même commande. Sur un PC qui chauffe, `python scripts/sync.py --threads 2` ménage le processeur.
+
+Un PDF scanné est une image : aucun texte n'en est extrait, et l'assistante ne peut pas s'en
+servir. `make sync` signale ces fichiers ; il faut les remplacer par une version avec texte (OCR).
 
 `make reindex` reconstruit tout l'index depuis zéro (après un changement de modèle
 d'embeddings ou de taille de chunks, par exemple).

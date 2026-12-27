@@ -65,11 +65,19 @@ def main() -> None:
     print(report.summary())
     print("\nDocuments par segment :")
     for seg, label in LABELS.items():
-        print(f"  {label['fr']} : {len(report.by_segment.get(seg, []))}")
+        keys = report.by_segment.get(seg, [])
+        extracts = sum(report.chunks[k] for k in keys)
+        print(f"  {label['fr']} : {len(keys)} documents, {extracts} extraits")
     if unfiled := report.by_segment.get(TRANSVERSAL):
         print("\nTransversaux (consultés pour toutes les questions, à ranger si besoin) :")
         for k in unfiled:
             print(f"  - {k}")
+    if unreadable := report.unreadable():
+        print(
+            "\nATTENTION, PDF presque sans texte lisible (pages scannées ?), donc inutilisables :"
+        )
+        for k in unreadable:
+            print(f"  - {k} : {report.chunks[k]} extrait(s)")
     sys.exit(1 if report.errors else 0)
 
 

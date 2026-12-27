@@ -41,15 +41,14 @@ class RagPipeline:
     ) -> list[tuple[Document, float]]:
         """Cherche dans les segments donnés, ou dans toute la base si la liste est vide.
 
-        Les documents transversaux, volumineux et généraux, n'occupent qu'un quart des places :
-        sinon ils évinceraient les textes du segment.
+        Les documents transversaux, volumineux et généraux, occupent au plus un quart des
+        places, et seulement s'ils sont plus pertinents que l'extrait du segment remplacé.
         """
         hits = self._search(question, segments) if segments else []
         if hits:
-            n_transversal = self.top_k // 4
-            shared = self._search(question, [TRANSVERSAL])[:n_transversal]
-            hits = hits[: self.top_k - len(shared)] + shared
-            hits.sort(key=lambda hit: hit[1], reverse=True)
+            shared = self._search(question, [TRANSVERSAL])[: self.top_k // 4]
+            # Le tri garde les meilleurs : un extrait transversal moins pertinent est écarté.
+            hits = sorted(hits + shared, key=lambda hit: hit[1], reverse=True)[: self.top_k]
         else:  # pas de segment, ou segment encore absent de l'index
             hits = self._search(question)
         return [(d, s) for d, s in hits if s >= self.min_score]

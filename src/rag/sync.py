@@ -32,6 +32,7 @@ from src.rag.vectorstore import add_chunks, stored_vectors
 from src.rag.web import FetchedDoc
 
 BATCH = 64  # extraits indexés à la fois
+MIN_PDF_CHUNKS = 3  # en dessous, un PDF est signalé comme illisible
 
 # (rang du document, nombre de documents, clé, extraits faits, extraits à faire)
 Progress = Callable[[int, int, str, int, int], None]
@@ -53,6 +54,15 @@ class SyncReport:
     unchanged: int = 0
     errors: list[str] = field(default_factory=list)
     by_segment: dict[str, list[str]] = field(default_factory=dict)  # segment -> sources indexées
+    chunks: dict[str, int] = field(default_factory=dict)  # source -> nombre d'extraits indexés
+
+    def unreadable(self) -> list[str]:
+        """PDF dont presque aucun texte n'a été extrait : sans doute des pages scannées."""
+        return [
+            key
+            for key, n in self.chunks.items()
+            if key.lower().endswith(".pdf") and n < MIN_PDF_CHUNKS
+        ]
 
     def summary(self) -> str:
         return (
@@ -228,6 +238,7 @@ def sync(
 
     for key, entry in sorted(manifest.entries.items()):
         report.by_segment.setdefault(entry.get("segment", TRANSVERSAL), []).append(key)
+        report.chunks[key] = len(entry.get("ids", []))
 
     manifest.save()
     return report
