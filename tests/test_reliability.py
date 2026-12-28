@@ -111,3 +111,15 @@ async def test_other_tab_is_suggested():
     rag = _rag(SBMG, UMAC)
     result = await rag.answer(question, "fr", segment="banque_microfinance")
     assert result.suggested_segment is None
+
+
+def test_best_hit_by_meaning_survives_common_words():
+    best = Document("définition exacte", metadata={"source": "best"})
+    others = [
+        Document(f"accès commun {i}", metadata={"source": f"o{i}", "title": "accès"})
+        for i in range(8)
+    ]
+    rag = _rag(best, *others)
+    ranked = [(best, 0.9), *[(d, 0.85) for d in others]]
+    rag._search = lambda question, k, segments=None: ranked
+    assert best in [d for d, _ in rag.retrieve("accès commun")]

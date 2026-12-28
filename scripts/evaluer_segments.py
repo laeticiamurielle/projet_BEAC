@@ -34,7 +34,7 @@ def main() -> None:
         build_vectorstore(s, build_embeddings(s)),
         llm=None,  # seule la recherche est mesurée
         top_k=s.rag_top_k,
-        min_score=s.rag_min_score,
+        min_score=s.rag_min_similarity,
     )
     path = ROOT / "data" / "evaluation_segments.yaml"
     cases = yaml.safe_load(path.read_text(encoding="utf-8"))

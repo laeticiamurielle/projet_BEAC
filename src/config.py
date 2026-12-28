@@ -28,7 +28,10 @@ class Settings(BaseSettings):
     embedding_provider: Literal["huggingface", "fake"] = "huggingface"
     embedding_model: str = "intfloat/multilingual-e5-small"
     rag_top_k: int = 4
-    rag_min_score: float = 0.30
+    # Similarité minimale. Avec multilingual-e5-small, tout texte dépasse 0,75 : sur 36 questions
+    # d'essai, les pertinentes étaient à 0,82 et plus, la plupart des hors sujet sous 0,81.
+    # Nom différent de l'ancien RAG_MIN_SCORE=0.30, sans effet et resté dans les .env existants.
+    rag_min_similarity: float = 0.81
     chunk_size: int = 900
     chunk_overlap: int = 150
 
