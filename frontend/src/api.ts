@@ -1,5 +1,15 @@
 import type { Lang } from "./i18n";
 
+/** Identifiants des segments de la base (src/rag/segments.py). */
+export const SEGMENTS = [
+  "assurance",
+  "banque_microfinance",
+  "prevoyance_sociale",
+  "marche_financier",
+  "organismes_paiement",
+] as const;
+export type Segment = (typeof SEGMENTS)[number];
+
 const BASE = import.meta.env.VITE_API_URL || "/api";
 
 export interface Source {
@@ -23,6 +33,7 @@ export interface ChatResponse {
   session_id: string;
   grounded: boolean;
   refused: boolean;
+  suggested_segment: Segment | null;
 }
 
 export interface VoiceResponse extends ChatResponse {
@@ -32,21 +43,27 @@ export interface VoiceResponse extends ChatResponse {
   word_timings: WordTiming[];
 }
 
-export async function sendText(question: string, lang: Lang, sessionId?: string) {
+export async function sendText(
+  question: string,
+  lang: Lang,
+  sessionId?: string,
+  segment?: Segment,
+) {
   const r = await fetch(`${BASE}/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ question, lang, session_id: sessionId }),
+    body: JSON.stringify({ question, lang, session_id: sessionId, segment }),
   });
   if (!r.ok) throw new Error(`chat ${r.status}`);
   return (await r.json()) as ChatResponse;
 }
 
-export async function sendVoice(audio: Blob, lang: Lang, sessionId?: string) {
+export async function sendVoice(audio: Blob, lang: Lang, sessionId?: string, segment?: Segment) {
   const form = new FormData();
   form.append("audio", audio, "question.webm");
   form.append("lang", lang);
   if (sessionId) form.append("session_id", sessionId);
+  if (segment) form.append("segment", segment);
   const r = await fetch(`${BASE}/voice`, { method: "POST", body: form });
   if (!r.ok) throw new Error(`voice ${r.status}`);
   return (await r.json()) as VoiceResponse;

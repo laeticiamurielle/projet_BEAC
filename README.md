@@ -140,6 +140,9 @@ Chaque document appartient à un segment, et l'assistante cherche d'abord dans c
 - **Orientation des questions.** Des mots-clés FR/EN (`src/rag/segments.py`) donnent un ou deux
   segments. Sans indice suffisant, la recherche porte sur toute la base. Une relance courte garde
   le segment précédent. L'API accepte aussi un champ `segment` pour l'imposer.
+- **Onglets.** Dans l'interface, chaque onglet limite la recherche à son segment (et aux documents
+  transversaux) et garde sa propre conversation. Si les mots de la question désignent un autre
+  segment, un bouton propose de la reposer dans le bon onglet.
 - **Mesure.** `python scripts/evaluer_segments.py` compare les extraits trouvés avec et sans
   segmentation, sur les questions de `data/evaluation_segments.yaml` (à compléter avec de vraies
   questions).
@@ -183,6 +186,11 @@ Sur Railway, monter un **volume** sur `data/` : sinon l'index est perdu à chaqu
 
 - réponses limitées aux documents indexés ; sous un seuil de pertinence (`RAG_MIN_SCORE`),
   l'assistante dit qu'elle ne sait pas et oriente vers les services compétents ;
+- recherche double, par le sens et par les mots exacts, avec les sigles développés
+  (`src/rag/lexical.py`) ;
+- contrôle de chaque réponse (`src/rag/grounding.py`) : si un nombre ou un sigle n'est pas dans les
+  extraits, l'assistante cite le texte officiel au lieu de la réponse rédigée. Ce contrôle ne
+  détecte pas une phrase fausse qui ne contient ni nombre ni sigle inventé ;
 - refus des conseils d'investissement personnalisés ;
 - refus et masquage des données sensibles (PIN, mot de passe, numéros de carte) dans les journaux ;
 - historique en mémoire uniquement, limité à quelques échanges ;

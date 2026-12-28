@@ -28,6 +28,9 @@ class ChatResponse(BaseModel):
     answer: str
     sources: list[Source] = []
     segments: list[str] = Field([], description="Segments consultés ; vide = toute la base")
+    suggested_segment: str | None = Field(
+        None, description="Segment plus adapté que celui imposé, d'après les mots de la question"
+    )
     lang: Lang
     session_id: str
     grounded: bool = Field(

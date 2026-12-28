@@ -34,6 +34,13 @@ h1 { font-size: clamp(22px, 3vw, 32px); line-height: 1.1; margin: 0; font-weight
 .lang button:last-child { border-radius: 0 10px 10px 0; }
 .lang button.on { background: var(--green); color: #fff; }
 
+/* Onglets : un par segment ; ils passent à la ligne sur petit écran. */
+.tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.tabs button, .redirect { min-height: 44px; padding: 6px 16px; border-radius: 12px; border: 1.5px solid var(--green); background: var(--card); color: var(--green); font: 700 15px inherit; font-family: inherit; cursor: pointer; }
+.tabs button[aria-current] { background: var(--green); color: #fff; }
+.tabs button:disabled, .redirect:disabled { opacity: 0.6; cursor: wait; }
+.redirect { margin-top: 8px; font-size: 14px; text-align: left; }
+
 main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 14px; flex: 1; }
 @media (max-width: 800px) { main { grid-template-columns: minmax(0, 1fr); } }
 .stage, .chat { background: var(--card); border-radius: 18px; padding: 18px; box-shadow: 0 2px 14px #0000001a; }

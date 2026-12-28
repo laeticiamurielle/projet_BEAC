@@ -44,6 +44,7 @@ def build_llm(settings: Settings) -> BaseChatModel:
         return ChatOllama(
             model=settings.llm_model or "llama3.1",
             base_url=settings.ollama_base_url,
+            num_ctx=settings.ollama_num_ctx,
             temperature=settings.llm_temperature,
         )
     raise ValueError(f"LLM_PROVIDER inconnu : {p}")

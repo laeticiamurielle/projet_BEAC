@@ -75,7 +75,8 @@ _QUESTION_TERMS: dict[str, tuple[str, str]] = {
         r"|emprunts?|emprunter|decouverts?|cheques?|chequiers?|teg|taux effectif global|agios?"
         r"|comptes? (courants?|d epargne|epargne)|livrets?|blanchiment|devises?"
         r"|(bureaux?|operations?|taux|marche|reglementation|controle) (de|des) changes?"
-        r"|centrale des incidents|bureaux? d information sur le credit|cip"
+        r"|centrale des incidents|sbmg|services? minimums? garantis?|cip"
+        r"|bureaux? d information sur le credit"
         r"|banks?|banking|loans?|overdrafts?|savings accounts?|money laundering"
         r"|foreign exchange",
         r"comptes?|epargne|epargner|interets?|frais|guichets?|agences?|depots?|virements?|taux"

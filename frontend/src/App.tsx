@@ -1,5 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import { base64ToBlob, sendText, sendVoice, speak, type Source, type WordTiming } from "./api";
+import {
+  SEGMENTS,
+  base64ToBlob,
+  sendText,
+  sendVoice,
+  speak,
+  type ChatResponse,
+  type Segment,
+  type Source,
+  type WordTiming,
+} from "./api";
 import Avatar from "./components/Avatar";
 import MicButton from "./components/MicButton";
 import Sources from "./components/Sources";
@@ -7,12 +17,31 @@ import { useLipSync } from "./hooks/useLipSync";
 import { useRecorder } from "./hooks/useRecorder";
 import { AVATAR_NAME, T, type Lang } from "./i18n";
 
+type Tab = "all" | Segment;
+const TABS: Tab[] = ["all", ...SEGMENTS];
+
 interface Turn {
   role: "user" | "assistant";
   text: string;
   sources?: Source[];
   grounded?: boolean;
+  /** Question à reposer dans un onglet plus adapté. */
+  suggestion?: { tab: Segment; question: string };
 }
+
+/** Une conversation par onglet : l'historique d'un domaine n'influence pas les autres. */
+interface Conversation {
+  sessionId?: string;
+  turns: Turn[];
+}
+
+const welcomeFor = (tab: Tab, lang: Lang) =>
+  tab === "all" ? T[lang].welcome : T[lang].tabWelcome(T[lang].tabs[tab]);
+
+const newConversations = (lang: Lang) =>
+  Object.fromEntries(
+    TABS.map((tab) => [tab, { turns: [{ role: "assistant", text: welcomeFor(tab, lang) }] }]),
+  ) as Record<Tab, Conversation>;
 
 interface Spoken {
   text: string;
@@ -24,8 +53,9 @@ const wordsOf = (text: string) => text.split(/\s+/).filter(Boolean);
 
 export default function App() {
   const [lang, setLang] = useState<Lang>("fr");
-  const [sessionId, setSessionId] = useState<string>();
-  const [turns, setTurns] = useState<Turn[]>([{ role: "assistant", text: T.fr.welcome }]);
+  const [tab, setTab] = useState<Tab>("all");
+  const [conversations, setConversations] = useState(() => newConversations("fr"));
+  const { turns, sessionId } = conversations[tab];
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [soundOn, setSoundOn] = useState(true);
@@ -66,21 +96,45 @@ export default function App() {
     }
   }
 
-  function addAnswer(answer: string, sources: Source[], grounded: boolean, sid: string) {
-    setSessionId(sid);
-    setTurns((prev) => [...prev, { role: "assistant", text: answer, sources, grounded }]);
+  function addTurn(target: Tab, turn: Turn, sid?: string) {
+    setConversations((prev) => {
+      const c = prev[target];
+      return { ...prev, [target]: { sessionId: sid ?? c.sessionId, turns: [...c.turns, turn] } };
+    });
   }
 
-  async function ask(question: string) {
+  function addAnswer(target: Tab, question: string, r: ChatResponse) {
+    const { answer: text, sources, grounded, suggested_segment } = r;
+    const suggestion = suggested_segment ? { tab: suggested_segment, question } : undefined;
+    addTurn(target, { role: "assistant", text, sources, grounded, suggestion }, r.session_id);
+  }
+
+  function openTab(next: Tab) {
+    if (next === tab) return;
+    lip.stop();
+    last.current = null;
+    setError("");
+    setTab(next);
+    const answers = conversations[next].turns.filter((turn) => turn.role === "assistant");
+    setSubtitle({ text: answers[answers.length - 1].text, timings: [] });
+  }
+
+  async function ask(question: string, target: Tab = tab) {
     const q = question.trim();
     if (!q || busy || rec.recording) return;
+    openTab(target);
     lip.stop();
     setError("");
-    setTurns((prev) => [...prev, { role: "user", text: q }]);
+    addTurn(target, { role: "user", text: q });
     setBusy(true);
     try {
-      const r = await sendText(q, lang, sessionId);
-      addAnswer(r.answer, r.sources, r.grounded, r.session_id);
+      const r = await sendText(
+        q,
+        lang,
+        conversations[target].sessionId,
+        target === "all" ? undefined : target,
+      );
+      addAnswer(target, q, r);
       setBusy(false);
       // L'assistante lit aussi la réponse écrite.
       await say(r.answer);
@@ -112,9 +166,9 @@ export default function App() {
     const blob = await rec.stop();
     setBusy(true);
     try {
-      const r = await sendVoice(blob, lang, sessionId);
-      setTurns((prev) => [...prev, { role: "user", text: r.transcript }]);
-      addAnswer(r.answer, r.sources, r.grounded, r.session_id);
+      const r = await sendVoice(blob, lang, sessionId, tab === "all" ? undefined : tab);
+      addTurn(tab, { role: "user", text: r.transcript });
+      addAnswer(tab, r.transcript, r);
       setBusy(false);
       const audio = r.audio_base64 ? base64ToBlob(r.audio_base64, r.audio_mime) : null;
       await say(r.answer, audio, r.word_timings);
@@ -130,9 +184,8 @@ export default function App() {
     lip.stop();
     last.current = null;
     setLang(l);
-    setTurns([{ role: "assistant", text: T[l].welcome }]);
-    setSubtitle({ text: T[l].welcome, timings: [] });
-    setSessionId(undefined);
+    setConversations(newConversations(l));
+    setSubtitle({ text: welcomeFor(tab, l), timings: [] });
     setError("");
   }
 
@@ -165,6 +218,19 @@ export default function App() {
           ))}
         </div>
       </header>
+
+      <nav className="tabs" aria-label={t.tabsLabel}>
+        {TABS.map((id) => (
+          <button
+            key={id}
+            aria-current={id === tab ? "true" : undefined}
+            onClick={() => openTab(id)}
+            disabled={busy || rec.recording}
+          >
+            {t.tabs[id]}
+          </button>
+        ))}
+      </nav>
 
       <main>
         <section className="stage">
@@ -209,11 +275,20 @@ export default function App() {
                   ) : (
                     turn.grounded === false && <p className="muted small">{t.noSource}</p>
                   ))}
+                {turn.suggestion && (
+                  <button
+                    className="redirect"
+                    onClick={() => void ask(turn.suggestion!.question, turn.suggestion!.tab)}
+                    disabled={busy}
+                  >
+                    {t.askInTab(t.tabs[turn.suggestion.tab])}
+                  </button>
+                )}
               </div>
             ))}
           </div>
           <div className="chips">
-            {t.suggestions.map((q) => (
+            {t.suggestions[tab].map((q) => (
               <button key={q} onClick={() => void ask(q)} disabled={busy}>
                 {q}
               </button>
