@@ -88,7 +88,7 @@ async def lifespan(app: FastAPI):
     embeddings = build_embeddings(settings)
     store = build_vectorstore(settings, embeddings)
     app.state.rag = RagPipeline(
-        store, build_llm(settings), top_k=settings.rag_top_k, min_score=settings.rag_min_score
+        store, build_llm(settings), top_k=settings.rag_top_k, min_score=settings.rag_min_similarity
     )
     app.state.sessions = SessionStore(settings.history_max_turns)
     app.state.tts = build_tts(settings)

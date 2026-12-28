@@ -184,7 +184,7 @@ Sur Railway, monter un **volume** sur `data/` : sinon l'index est perdu à chaqu
 
 ## Garde-fous (note de cadrage, §10)
 
-- réponses limitées aux documents indexés ; sous un seuil de pertinence (`RAG_MIN_SCORE`),
+- réponses limitées aux documents indexés ; sous un seuil de pertinence (`RAG_MIN_SIMILARITY`),
   l'assistante dit qu'elle ne sait pas et oriente vers les services compétents ;
 - recherche double, par le sens et par les mots exacts, avec les sigles développés
   (`src/rag/lexical.py`) ;

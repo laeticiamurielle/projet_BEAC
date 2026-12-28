@@ -81,7 +81,9 @@ class RagPipeline:
         for ranking in (by_meaning, [(d, None) for d in by_words]):
             for rank, (doc, score) in enumerate(ranking):
                 key = f"{doc.metadata.get('source')}|{doc.page_content}"
-                fused[key] = fused.get(key, 0.0) + 1 / (_RRF + rank)
+                # Le premier de chaque liste compte double : sinon un très bon extrait, trouvé par
+                # une seule des deux recherches, passe derrière des extraits moyens dans les deux.
+                fused[key] = fused.get(key, 0.0) + (2 if rank == 0 else 1) / (_RRF + rank)
                 found.setdefault(key, (doc, score))
 
         hits, n_transversal = [], 0

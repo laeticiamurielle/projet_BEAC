@@ -11,7 +11,7 @@ os.environ.update(
     EMBEDDING_PROVIDER="fake",
     ASR_PROVIDER="fake",
     TTS_PROVIDER="fake",
-    RAG_MIN_SCORE="0.2",
+    RAG_MIN_SIMILARITY="0.2",
 )
 
 # Textes de TEST uniquement : ils ne reproduisent aucun texte officiel.
