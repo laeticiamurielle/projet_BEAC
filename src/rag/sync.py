@@ -6,11 +6,15 @@ Pour chaque source (fichier local de data/raw ou URL de data/sources.yaml) :
   - source modifiée (contenu ou segment) -> anciens chunks supprimés, nouvelle version indexée ;
   - source disparue  -> chunks supprimés ;
   - source inchangée -> rien.
-L'état est conservé dans un manifeste JSON (source -> empreinte, ids des chunks, date).
+L'état est conservé dans un manifeste JSON (source -> empreinte, ids des chunks, date), enregistré
+après chaque document : une synchronisation interrompue reprend où elle s'était arrêtée. Un
+document déplacé ou reclassé garde ses vecteurs, qui ne sont pas recalculés.
 """
 
 import hashlib
 import json
+import os
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -24,7 +28,14 @@ from src.rag.segments import (
     segment_from_name,
     segment_from_path,
 )
+from src.rag.vectorstore import add_chunks, stored_vectors
 from src.rag.web import FetchedDoc
+
+BATCH = 64  # extraits indexés à la fois
+MIN_PDF_CHUNKS = 3  # en dessous, un PDF est signalé comme illisible
+
+# (rang du document, nombre de documents, clé, extraits faits, extraits à faire)
+Progress = Callable[[int, int, str, int, int], None]
 
 
 @dataclass
@@ -43,6 +54,15 @@ class SyncReport:
     unchanged: int = 0
     errors: list[str] = field(default_factory=list)
     by_segment: dict[str, list[str]] = field(default_factory=dict)  # segment -> sources indexées
+    chunks: dict[str, int] = field(default_factory=dict)  # source -> nombre d'extraits indexés
+
+    def unreadable(self) -> list[str]:
+        """PDF dont presque aucun texte n'a été extrait : sans doute des pages scannées."""
+        return [
+            key
+            for key, n in self.chunks.items()
+            if key.lower().endswith(".pdf") and n < MIN_PDF_CHUNKS
+        ]
 
     def summary(self) -> str:
         return (
@@ -127,7 +147,13 @@ class Manifest:
 
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(self.entries, indent=2, ensure_ascii=False), "utf-8")
+        # Écriture puis remplacement : une coupure ne laisse jamais un manifeste à moitié écrit.
+        tmp = self.path.with_suffix(".tmp")
+        with tmp.open("w", encoding="utf-8") as f:
+            json.dump(self.entries, f, indent=2, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, self.path)
 
 
 def _chunk_ids(key: str, version: str, n: int) -> list[str]:
@@ -143,6 +169,7 @@ def sync(
     chunk_overlap: int,
     e5_prefix: bool = False,
     prune_keys: set[str] | None = None,
+    progress: Progress | None = None,
 ) -> SyncReport:
     """Met l'index à jour.
 
@@ -154,7 +181,7 @@ def sync(
     now = datetime.now(UTC).isoformat(timespec="seconds")
     seen: set[str] = set()
 
-    for src in sources:
+    for rank, src in enumerate(sources, 1):
         seen.add(src.key)
         digest = sha256(src.data)
         previous = manifest.entries.get(src.key)
@@ -178,8 +205,17 @@ def sync(
         ids = _chunk_ids(src.key, sha256(f"{digest}|{segment}".encode()), len(chunks))
 
         # Ajout de la nouvelle version AVANT suppression de l'ancienne : pas de trou.
-        if chunks:
-            store.add_documents(chunks, ids=ids)
+        same_content = [
+            i for e in manifest.entries.values() if e["sha256"] == digest for i in e["ids"]
+        ]
+        for start in range(0, len(chunks), BATCH):
+            part = slice(start, start + BATCH)
+            # Vecteurs déjà là : reprise après coupure, ou même document à un autre endroit.
+            known = stored_vectors(store, ids[part] + same_content[part])
+            add_chunks(store, chunks[part], ids[part], known)
+            if progress:
+                done = min(start + BATCH, len(chunks))
+                progress(rank, len(sources), src.key, done, len(chunks))
         if previous and previous.get("ids"):
             store.delete(ids=previous["ids"])
             report.updated.append(src.key)
@@ -191,6 +227,7 @@ def sync(
             "ids": ids,
             "indexed_at": now,
         }
+        manifest.save()
 
     candidates = set(manifest.entries) if prune_keys is None else prune_keys
     for key in sorted(candidates - seen):
@@ -201,6 +238,7 @@ def sync(
 
     for key, entry in sorted(manifest.entries.items()):
         report.by_segment.setdefault(entry.get("segment", TRANSVERSAL), []).append(key)
+        report.chunks[key] = len(entry.get("ids", []))
 
     manifest.save()
     return report
@@ -219,6 +257,7 @@ def run_full_sync(
     chunk_overlap: int,
     e5_prefix: bool = False,
     fetch=None,
+    progress: Progress | None = None,
 ) -> SyncReport:
     """Synchronise fichiers locaux + liste blanche d'URL.
 
@@ -248,6 +287,7 @@ def run_full_sync(
         chunk_overlap,
         e5_prefix=e5_prefix,
         prune_keys=prune,
+        progress=progress,
     )
     report.errors = errors + report.errors
     return report

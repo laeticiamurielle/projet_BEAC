@@ -5,7 +5,7 @@ Endpoints :
   POST /chat          question texte -> réponse sourcée
   POST /voice         audio -> transcription -> réponse -> audio (+ minutage des mots)
   POST /tts           texte -> audio (utile pour relire une réponse)
-  WS   /ws/chat       réponse texte en streaming
+  WS   /ws/chat       réponse texte, envoyée une fois vérifiée
   POST /admin/sync    mise à jour de l'index (en-tête X-Admin-Token requis)
 """
 
@@ -66,6 +66,7 @@ async def run_sync() -> SyncReport:
             s.chunk_overlap,
             "e5" in s.embedding_model,
         )
+    app.state.rag.lexical.refresh()
     log.info("Synchronisation : %s", report.summary())
     for e in report.errors:
         log.warning("Synchronisation : %s", e)
@@ -136,6 +137,7 @@ async def _answer(
         answer=result.answer,
         sources=result.sources,
         segments=result.segments,
+        suggested_segment=result.suggested_segment,
         lang=lang,
         session_id=sid,
         grounded=result.grounded,

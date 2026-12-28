@@ -7,6 +7,7 @@
 - {question: "How do I cancel my insurance policy?", segment: assurance}
 - {question: "Comment ouvrir un compte dans une banque ?", segment: banque_microfinance}
 - {question: "Quels services bancaires sont gratuits ?", segment: banque_microfinance}
+- {question: "Que sont les SBMG ?", segment: banque_microfinance}
 - {question: "Qu'est-ce que le taux effectif global d'un crédit ?", segment: banque_microfinance}
 - {question: "Quelles sont les catégories d'établissements de microfinance ?", segment: banque_microfinance}
 - {question: "Combien de devises puis-je emporter en voyage hors de la CEMAC ?", segment: banque_microfinance}

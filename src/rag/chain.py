@@ -1,5 +1,6 @@
 """Pipeline RAG : question -> recherche -> prompt -> LLM -> réponse sourcée."""
 
+import logging
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 
@@ -9,10 +10,16 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.vectorstores import VectorStore
 
 from src.config import Lang
-from src.rag.prompts import SYSTEM_PROMPT, USER_TEMPLATE, no_answer
+from src.rag.grounding import drop_unknown_citations, quote, unsupported_facts
+from src.rag.lexical import LexicalIndex, expand_acronyms
+from src.rag.prompts import QUOTE_ANSWER, SYSTEM_PROMPT, USER_TEMPLATE, no_answer
 from src.rag.segments import LABELS, TRANSVERSAL, route_question
 from src.rag.vectorstore import segment_filter
 from src.schemas import Source
+
+log = logging.getLogger("assistant")
+
+_RRF = 60  # constante usuelle de la fusion par rang (reciprocal rank fusion)
 
 
 @dataclass
@@ -21,10 +28,19 @@ class RagAnswer:
     sources: list[Source] = field(default_factory=list)
     grounded: bool = True
     segments: list[str] = field(default_factory=list)
+    suggested_segment: str | None = None
 
 
 def _strip_prefix(text: str) -> str:
     return text.removeprefix("passage: ")
+
+
+def _join(first: str, second: str) -> str:
+    """Assemble deux extraits successifs sans répéter leur partie commune."""
+    for size in range(min(len(first), len(second), 400), 0, -1):
+        if first.endswith(second[:size]):
+            return first + second[size:]
+    return f"{first}\n{second}"
 
 
 class RagPipeline:
@@ -32,33 +48,68 @@ class RagPipeline:
         self, store: VectorStore, llm: BaseChatModel, top_k: int = 4, min_score: float = 0.3
     ) -> None:
         self.store = store
+        self.lexical = LexicalIndex(store)
         self.llm = llm
         self.top_k = top_k
         self.min_score = min_score
 
     def retrieve(
         self, question: str, segments: list[str] | None = None
-    ) -> list[tuple[Document, float]]:
-        """Cherche dans les segments donnés, ou dans toute la base si la liste est vide.
+    ) -> list[tuple[Document, float | None]]:
+        """Combine la recherche par le sens et la recherche par mots.
 
-        Les documents transversaux, volumineux et généraux, n'occupent qu'un quart des places :
-        sinon ils évinceraient les textes du segment.
+        Cherche dans les segments donnés, ou dans toute la base si la liste est vide. Les documents
+        transversaux, volumineux et généraux, occupent alors au plus un quart des places. Le score
+        est la similarité de sens ; None si l'extrait n'a été trouvé que par ses mots.
         """
-        hits = self._search(question, segments) if segments else []
-        if hits:
-            n_transversal = self.top_k // 4
-            shared = self._search(question, [TRANSVERSAL])[:n_transversal]
-            hits = hits[: self.top_k - len(shared)] + shared
-            hits.sort(key=lambda hit: hit[1], reverse=True)
+        question = expand_acronyms(question)
+        n = self.top_k * 5
+        by_meaning = self._search(question, n, segments) if segments else []
+        if by_meaning:
+            by_meaning += self._search(question, n, [TRANSVERSAL])
+            by_meaning.sort(key=lambda hit: hit[1], reverse=True)
+            by_words = self.lexical.search(question, n, [*segments, TRANSVERSAL])
         else:  # pas de segment, ou segment encore absent de l'index
-            hits = self._search(question)
-        return [(d, s) for d, s in hits if s >= self.min_score]
+            segments = None
+            by_meaning = self._search(question, n)
+            by_words = self.lexical.search(question, n)
+        by_meaning = [(d, s) for d, s in by_meaning if s >= self.min_score]
+
+        # Fusion par rang : les deux recherches n'ont pas la même échelle de score.
+        fused: dict[str, float] = {}
+        found: dict[str, tuple[Document, float | None]] = {}
+        for ranking in (by_meaning, [(d, None) for d in by_words]):
+            for rank, (doc, score) in enumerate(ranking):
+                key = f"{doc.metadata.get('source')}|{doc.page_content}"
+                fused[key] = fused.get(key, 0.0) + 1 / (_RRF + rank)
+                found.setdefault(key, (doc, score))
+
+        hits, n_transversal = [], 0
+        for key in sorted(fused, key=fused.__getitem__, reverse=True):
+            if segments and found[key][0].metadata.get("segment") == TRANSVERSAL:
+                if n_transversal >= self.top_k // 4:
+                    continue
+                n_transversal += 1
+            hits.append(found[key])
+            if len(hits) == self.top_k:
+                break
+        return hits
 
     def _search(
-        self, question: str, segments: list[str] | None = None
+        self, question: str, k: int, segments: list[str] | None = None
     ) -> list[tuple[Document, float]]:
         where = {"filter": segment_filter(self.store, segments)} if segments else {}
-        return self.store.similarity_search_with_relevance_scores(question, k=self.top_k, **where)
+        return self.store.similarity_search_with_relevance_scores(question, k=k, **where)
+
+    def _with_continuation(self, hits: list) -> list:
+        """Prolonge le premier extrait par sa suite : une liste d'articles est souvent coupée."""
+        first, score = hits[0]
+        following = self.lexical.following(first)
+        if following is None:
+            return hits
+        text = _join(first.page_content, _strip_prefix(following.page_content))
+        rest = [h for h in hits[1:] if h[0].page_content != following.page_content]
+        return [(Document(text, metadata=first.metadata), score), *rest]
 
     @staticmethod
     def _format_context(hits: list[tuple[Document, float]]) -> str:
@@ -72,7 +123,8 @@ class RagPipeline:
 
     @staticmethod
     def _format_history(history: list[tuple[str, str]]) -> str:
-        return "\n".join(f"U: {q}\nA: {a}" for q, a in history) or "-"
+        # Les questions seulement : une erreur dans une réponse passée se propagerait aux suivantes.
+        return "\n".join(q for q, _ in history) or "-"
 
     @staticmethod
     def _sources(hits: list[tuple[Document, float]]) -> list[Source]:
@@ -83,7 +135,7 @@ class RagPipeline:
                 page=d.metadata.get("page"),
                 segment=d.metadata.get("segment"),
                 excerpt=_strip_prefix(d.page_content)[:300],
-                score=round(s, 3),
+                score=None if s is None else round(s, 3),
             )
             for d, s in hits
         ]
@@ -96,7 +148,7 @@ class RagPipeline:
                     domain=", ".join(LABELS[s][lang] for s in segments) or "-",
                     context=self._format_context(hits),
                     history=self._format_history(history),
-                    question=question,
+                    question=expand_acronyms(question),
                 )
             ),
         ]
@@ -108,15 +160,40 @@ class RagPipeline:
         history: list[tuple[str, str]] | None = None,
         segment: str | None = None,
     ) -> RagAnswer:
-        """segment : imposé par l'appelant ; sinon déduit de la question."""
-        segments = [segment] if segment else route_question(question, history)
+        """segment : imposé par l'appelant (onglet) ; sinon déduit de la question."""
+        history = history or []
+        routed = route_question(question, history)
+        segments = [segment] if segment else routed
+        # Question posée dans un onglet alors que ses mots désignent un autre segment.
+        suggested = routed[0] if segment and routed and segment not in routed else None
         hits = self.retrieve(question, segments)
         if not hits:
-            return RagAnswer(answer=no_answer(lang, segments), grounded=False, segments=segments)
-        msg = await self.llm.ainvoke(self._messages(question, lang, hits, history or [], segments))
+            return RagAnswer(
+                no_answer(lang, segments),
+                grounded=False,
+                segments=segments,
+                suggested_segment=suggested,
+            )
+        extended = self._with_continuation(hits)
+        msg = await self.llm.ainvoke(self._messages(question, lang, extended, history, segments))
         return RagAnswer(
-            answer=str(msg.content).strip(), sources=self._sources(hits), segments=segments
+            self._checked(str(msg.content), question, lang, extended),
+            sources=self._sources(hits),
+            segments=segments,
+            suggested_segment=suggested,
         )
+
+    def _checked(self, answer: str, question: str, lang: Lang, hits: list) -> str:
+        """Remplace par une citation toute réponse contenant un fait absent des extraits."""
+        titles = [d.metadata.get("title", d.metadata.get("source", "?")) for d, _ in hits]
+        answer = drop_unknown_citations(answer, titles)
+        evidence = f"{self._format_context(hits)}\n{expand_acronyms(question)}"
+        invented = unsupported_facts(answer, evidence)
+        if answer and not invented:
+            return answer
+        log.warning("Réponse remplacée par une citation ; absents des extraits : %s", invented)
+        excerpt = quote(_strip_prefix(hits[0][0].page_content))
+        return QUOTE_ANSWER[lang].format(excerpt=excerpt, title=titles[0])
 
     async def stream(
         self,
@@ -125,15 +202,7 @@ class RagPipeline:
         history: list[tuple[str, str]] | None = None,
         segment: str | None = None,
     ) -> AsyncIterator[str | list[Source]]:
-        """Produit d'abord la liste des sources, puis les morceaux de texte."""
-        segments = [segment] if segment else route_question(question, history)
-        hits = self.retrieve(question, segments)
-        if not hits:
-            yield []
-            yield no_answer(lang, segments)
-            return
-        yield self._sources(hits)
-        messages = self._messages(question, lang, hits, history or [], segments)
-        async for chunk in self.llm.astream(messages):
-            if chunk.content:
-                yield str(chunk.content)
+        """Produit la liste des sources, puis le texte, envoyé d'un bloc une fois vérifié."""
+        result = await self.answer(question, lang, history, segment)
+        yield result.sources
+        yield result.answer

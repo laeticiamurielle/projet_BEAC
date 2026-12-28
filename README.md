@@ -133,12 +133,16 @@ Chaque document appartient à un segment, et l'assistante cherche d'abord dans c
 
 - **Classement.** Le dossier décide (à créer) ; les sous-dossiers sont libres, et des noms
   comme `SEGMENT ASSURANCE` ou `Marché financier` sont reconnus. Un fichier laissé en vrac est classé d'après son nom. Sinon il
-  est « transversal » : consulté pour toutes les questions, dans la limite d'un quart des extraits.
+  est « transversal » : consulté pour toutes les questions, dans la limite d'un quart des extraits et s'il est
+  plus pertinent que ceux du segment.
   `make sync` affiche le résultat. Un fichier rangé dont une copie reste en vrac n'est indexé
   qu'une fois.
 - **Orientation des questions.** Des mots-clés FR/EN (`src/rag/segments.py`) donnent un ou deux
   segments. Sans indice suffisant, la recherche porte sur toute la base. Une relance courte garde
   le segment précédent. L'API accepte aussi un champ `segment` pour l'imposer.
+- **Onglets.** Dans l'interface, chaque onglet limite la recherche à son segment (et aux documents
+  transversaux) et garde sa propre conversation. Si les mots de la question désignent un autre
+  segment, un bouton propose de la reposer dans le bon onglet.
 - **Mesure.** `python scripts/evaluer_segments.py` compare les extraits trouvés avec et sans
   segmentation, sur les questions de `data/evaluation_segments.yaml` (à compléter avec de vraies
   questions).
@@ -156,6 +160,12 @@ page avec celle de la dernière synchronisation (`data/chroma/manifest.json`), p
 
 Si un site est inaccessible pendant la synchronisation, ses documents déjà indexés sont
 conservés (une panne ne vide pas l'index), et l'erreur est signalée.
+
+Une synchronisation interrompue (coupure, Ctrl + C) reprend où elle s'était arrêtée : relancer la
+même commande. Sur un PC qui chauffe, `python scripts/sync.py --threads 2` ménage le processeur.
+
+Un PDF scanné est une image : aucun texte n'en est extrait, et l'assistante ne peut pas s'en
+servir. `make sync` signale ces fichiers ; il faut les remplacer par une version avec texte (OCR).
 
 `make reindex` reconstruit tout l'index depuis zéro (après un changement de modèle
 d'embeddings ou de taille de chunks, par exemple).
@@ -176,6 +186,11 @@ Sur Railway, monter un **volume** sur `data/` : sinon l'index est perdu à chaqu
 
 - réponses limitées aux documents indexés ; sous un seuil de pertinence (`RAG_MIN_SCORE`),
   l'assistante dit qu'elle ne sait pas et oriente vers les services compétents ;
+- recherche double, par le sens et par les mots exacts, avec les sigles développés
+  (`src/rag/lexical.py`) ;
+- contrôle de chaque réponse (`src/rag/grounding.py`) : si un nombre ou un sigle n'est pas dans les
+  extraits, l'assistante cite le texte officiel au lieu de la réponse rédigée. Ce contrôle ne
+  détecte pas une phrase fausse qui ne contient ni nombre ni sigle inventé ;
 - refus des conseils d'investissement personnalisés ;
 - refus et masquage des données sensibles (PIN, mot de passe, numéros de carte) dans les journaux ;
 - historique en mémoire uniquement, limité à quelques échanges ;

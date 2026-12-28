@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     llm_model: str = ""
     llm_temperature: float = 0.1
     ollama_base_url: str = "http://localhost:11434"
+    ollama_num_ctx: int = 4096  # trop petit, Ollama coupe le début du prompt, donc les règles
 
     # RAG
     vector_store: Literal["chroma", "memory"] = "chroma"

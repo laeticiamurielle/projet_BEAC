@@ -107,6 +107,15 @@ def test_transversal_documents_do_not_crowd_out_the_segment():
     assert sorted(found) == ["assurance"] * 3 + ["transversal"]
 
 
+def test_less_relevant_transversal_document_takes_no_place():
+    rag = _pipeline(
+        *[_doc(f"délai de réclamation {i}", "assurance") for i in range(4)],
+        _doc("texte général sans rapport", "transversal"),
+    )
+    found = [d.metadata["segment"] for d, _ in rag.retrieve("délai de réclamation", ["assurance"])]
+    assert found == ["assurance"] * 4
+
+
 def test_retrieve_falls_back_when_index_has_no_segments():
     rag = _pipeline(_doc("compte bancaire", None))
     assert len(rag.retrieve("compte bancaire", ["banque_microfinance"])) == 1
@@ -182,3 +191,14 @@ def test_raw_accepts_subfolders_pdf_and_txt_but_not_readme(raw_sync):
     (raw / "Assurance" / "page web.txt").write_text("Texte de test.", encoding="utf-8")
     (raw / "README.md").write_text("Mode d'emploi du dossier.", encoding="utf-8")
     assert run().by_segment == {"assurance": ["Assurance/CIMA/code.pdf", "Assurance/page web.txt"]}
+
+
+def test_sync_reports_pdf_without_text_even_when_unchanged(raw_sync):
+    from tests.test_sync import _pdf_bytes
+
+    raw, _, run = raw_sync
+    (raw / "CIPRES-scan.pdf").write_bytes(_pdf_bytes(""))
+    (raw / "notice.txt").write_text("Texte court.", encoding="utf-8")
+    assert run().unreadable() == ["CIPRES-scan.pdf"]
+    report = run()
+    assert report.unchanged == 2 and report.unreadable() == ["CIPRES-scan.pdf"]
