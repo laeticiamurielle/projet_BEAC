@@ -124,7 +124,7 @@ def test_retrieve_falls_back_when_index_has_no_segments():
 async def test_no_answer_points_to_the_segment_authority():
     rag = _pipeline(_doc("texte", "assurance"))
     rag.min_score = 2.0
-    result = await rag.answer("Quel est le rôle de la CIMA ?", "fr")
+    result = await rag.answer("Quel est le délai ?", "fr", segment="assurance")
     assert not result.grounded and "CIMA" in result.answer and "COBAC" not in result.answer
 
 

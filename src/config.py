@@ -30,6 +30,7 @@ class Settings(BaseSettings):
     rag_top_k: int = 4
     # Similarité minimale. Avec multilingual-e5-small, tout texte dépasse 0,75 : sur 36 questions
     # d'essai, les pertinentes étaient à 0,82 et plus, la plupart des hors sujet sous 0,81.
+    # Ne s'applique pas aux questions dont les mots désignent un segment.
     # Nom différent de l'ancien RAG_MIN_SCORE=0.30, sans effet et resté dans les .env existants.
     rag_min_similarity: float = 0.81
     chunk_size: int = 900

@@ -62,6 +62,9 @@ class RagPipeline:
         transversaux, volumineux et généraux, occupent alors au plus un quart des places. Le score
         est la similarité de sens ; None si l'extrait n'a été trouvé que par ses mots.
         """
+        # Le seuil écarte les hors sujet. Il ne sert à rien quand les mots de la question désignent
+        # un segment, et il nuit en anglais, où les similarités avec des textes français baissent.
+        min_score = 0.0 if route_question(question) else self.min_score
         question = expand_acronyms(question)
         n = self.top_k * 5
         by_meaning = self._search(question, n, segments) if segments else []
@@ -73,7 +76,7 @@ class RagPipeline:
             segments = None
             by_meaning = self._search(question, n)
             by_words = self.lexical.search(question, n)
-        by_meaning = [(d, s) for d, s in by_meaning if s >= self.min_score]
+        by_meaning = [(d, s) for d, s in by_meaning if s >= min_score]
 
         # Fusion par rang : les deux recherches n'ont pas la même échelle de score.
         fused: dict[str, float] = {}

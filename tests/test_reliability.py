@@ -123,3 +123,10 @@ def test_best_hit_by_meaning_survives_common_words():
     ranked = [(best, 0.9), *[(d, 0.85) for d in others]]
     rag._search = lambda question, k, segments=None: ranked
     assert best in [d for d, _ in rag.retrieve("accès commun")]
+
+
+def test_threshold_only_filters_questions_without_domain_words():
+    rag = _rag(SBMG)
+    rag.min_score = 2.0
+    assert rag.retrieve("Can my bank charge fees to close my account?")
+    assert rag.retrieve("Who won the world cup?") == []
