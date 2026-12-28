@@ -8,7 +8,7 @@ interface Props {
 export default function MicButton({ recording, disabled, label, onClick }: Props) {
   return (
     <button
-      className={`mic ${recording ? "mic--on" : ""}`}
+      className={`mic ${recording ? "rec" : ""}`}
       onClick={onClick}
       disabled={disabled}
       aria-label={label}
