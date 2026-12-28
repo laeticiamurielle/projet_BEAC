@@ -26,6 +26,7 @@ src/
   rag/web.py           collecte des documents en ligne (liste blanche d'URL)
   rag/sync.py          mise à jour incrémentale de l'index (empreintes SHA-256)
 scripts/sync.py        synchronisation de l'index (make sync / make reindex)
+scripts/lancer.py      mise à jour et démarrage en un double-clic (Lancer-assistante.bat)
 scripts/evaluer_segments.py  mesure de la recherche avec et sans segmentation
 data/raw/              documents locaux validés (non versionnés)
 data/sources.yaml      liste blanche des URL officielles à indexer
@@ -52,6 +53,16 @@ make run
 # 4. Frontend (http://localhost:5173), dans un autre terminal
 make front
 ```
+
+### Sous Windows : un double-clic
+
+Une fois la première installation faite (ci-dessous), double-cliquer sur **`Lancer-assistante.bat`**
+suffit. Il récupère la dernière version sur GitHub, installe les dépendances et réindexe les
+documents seulement s'ils ont changé, démarre l'API et l'interface, puis ouvre le navigateur. Tant
+que la fenêtre reste ouverte, une modification du code s'affiche toute seule. Pour ajouter des
+documents : les déposer dans `data/raw/`, fermer la fenêtre, puis double-cliquer à nouveau.
+
+Raccourci sur le Bureau : clic droit sur le fichier, *Envoyer vers*, *Bureau (créer un raccourci)*.
 
 ### Sous Windows (sans `make`)
 
