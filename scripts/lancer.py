@@ -213,8 +213,8 @@ def wait_until_ready(processes: list[subprocess.Popen]) -> bool:
     while time.monotonic() < deadline:
         if any(p.poll() is not None for p in processes):
             return False
-        # Par l'interface : vérifie d'un coup l'interface, l'API et la liaison entre les deux.
-        if responds(f"{FRONT_URL}/api/health") and responds(FRONT_URL):
+        # L'API d'abord : Vite affiche une erreur pour chaque appel relayé avant qu'elle soit prête.
+        if responds(f"http://127.0.0.1:{API_PORT}/health") and responds(f"{FRONT_URL}/api/health"):
             return True
         time.sleep(1)
     return False
