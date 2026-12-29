@@ -53,6 +53,14 @@ QUOTE_ANSWER = {
     "“{excerpt}” [{title}]",
 }
 
+# Liste recopiée du texte officiel, sans passer par le modèle.
+LIST_ANSWER = {
+    "fr": "Voici la liste officielle ({count} éléments), fixée par ce texte : {heading}.\n"
+    "{intro} :\n{items}\n[{title}]",
+    "en": "Here is the official list ({count} items, in its original language), set by this text: "
+    "{heading}.\n{intro}:\n{items}\n[{title}]",
+}
+
 _NO_ANSWER = {
     "fr": "Je n'ai pas trouvé d'information fiable sur ce point dans les documents officiels dont "
     "je dispose. Je vous conseille de vous rapprocher de {contact}.",

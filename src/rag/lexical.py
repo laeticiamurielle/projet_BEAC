@@ -30,6 +30,13 @@ GLOSSARY = {
     "teg": "taux effectif global",
 }
 
+# Autres façons de nommer un sigle : les SBMG sont les services que la banque doit offrir sans frais
+# (article 5 du règlement 01/20/CEMAC/UMAC/COBAC).
+_ALIASES = [
+    ({"service", "bancaire", "gratuit"}, "sbmg"),
+    ({"service", "banking", "free"}, "sbmg"),
+]
+
 _STOPWORDS = set(
     "a ai au aux avec c ce ces cette comment d dans de des du elle en est et eux il ils j je l la "
     "le les leur lui ma mais me mes moi mon n ne nos notre nous on ou par pas pour qu que quel "
@@ -40,10 +47,19 @@ _K1, _B = 1.5, 0.75
 _PAGE = 1000  # lecture de la base par lots
 
 
+def replace_aliases(words: set[str]) -> set[str]:
+    """{"service", "bancaire", "gratuit"} -> {"sbmg"}."""
+    for alias, acronym in _ALIASES:
+        if alias <= words:
+            words = (words - alias) | {acronym}
+    return words
+
+
 def expand_acronyms(question: str) -> str:
     """« les SBMG ? » -> « les SBMG ? (SBMG : service bancaire minimum garanti) »."""
     text = normalize(question)
-    words = set(text.split())
+    words = {w for word in text.split() for w in (word, word.removesuffix("s"))}
+    words = replace_aliases(words)
     found = [
         f"{key.upper()} : {meaning}"
         for key, meaning in GLOSSARY.items()
@@ -135,9 +151,17 @@ class LexicalIndex:
 
     def following(self, doc: Document) -> Document | None:
         """Extrait qui suit immédiatement dans le même document."""
-        self._ensure_fresh()
         position = _position(doc)
-        return self._by_position.get((*position[:-1], position[-1] + 1)) if position else None
+        return self._at(position, position[-1] + 1) if position else None
+
+    def beginning(self, doc: Document) -> Document | None:
+        """Premier extrait du même document, où figure le titre officiel."""
+        position = _position(doc)
+        return self._at(position, 0) if position else None
+
+    def _at(self, position: tuple, chunk_id: int) -> Document | None:
+        self._ensure_fresh()
+        return self._by_position.get((*position[:-1], chunk_id))
 
 
 def _position(doc: Document) -> tuple | None:

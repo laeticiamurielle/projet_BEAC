@@ -60,7 +60,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); ga
 .eyes { transform-origin: 150px 153px; animation: blink 5s infinite; }
 @keyframes blink { 0%, 95%, 100% { transform: scaleY(1); } 97% { transform: scaleY(0.1); } }
 .name { font-weight: 800; margin: 0; font-size: 18px; }
-.sub { min-height: 5.2em; text-align: center; font-size: 17px; line-height: 1.5; padding: 0 6px; max-width: 44ch; }
+.sub { position: relative; min-height: 5.2em; max-height: 9em; overflow-y: auto; text-align: center; font-size: 17px; line-height: 1.5; padding: 0 6px; max-width: 44ch; }
 .sub .on { background: var(--ochre); color: #1d1d1b; border-radius: 4px; }
 
 .mic { width: 76px; height: 76px; border-radius: 50%; border: none; background: var(--green); color: #fff; cursor: pointer; display: grid; place-items: center; }
@@ -78,7 +78,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--ochre); out
 .chat { display: flex; flex-direction: column; min-height: 480px; }
 .turns { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; max-height: 56vh; padding-right: 4px; }
 .turn { max-width: 92%; padding: 10px 13px; border-radius: 14px; }
-.turn p { margin: 0; }
+.turn p { margin: 0; white-space: pre-line; }
 .u { align-self: flex-end; background: var(--user); }
 .b { align-self: flex-start; background: var(--bot); }
 details { margin-top: 6px; font-size: 14px; }

@@ -55,6 +55,7 @@ export default function App() {
   const [lang, setLang] = useState<Lang>("fr");
   const [tab, setTab] = useState<Tab>("all");
   const [conversations, setConversations] = useState(() => newConversations("fr"));
+  const subtitleBox = useRef<HTMLDivElement>(null);
   const { turns, sessionId } = conversations[tab];
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -201,6 +202,13 @@ export default function App() {
     else void say(subtitle.text);
   }
 
+  // Un long texte défile dans son cadre pour garder visible le mot prononcé.
+  useEffect(() => {
+    const box = subtitleBox.current;
+    const word = box?.querySelector<HTMLElement>(".on");
+    if (box) box.scrollTop = word ? word.offsetTop - box.clientHeight / 2 : 0;
+  }, [lip.wordIndex, subtitle]);
+
   const words = subtitle.timings.length ? subtitle.timings.map((w) => w.word) : wordsOf(subtitle.text);
 
   return (
@@ -236,7 +244,7 @@ export default function App() {
         <section className="stage">
           <Avatar mouthOpen={lip.mouthOpen} state={state} />
           <p className="name">{AVATAR_NAME}</p>
-          <div className="sub" aria-live="polite">
+          <div className="sub" aria-live="polite" ref={subtitleBox}>
             {busy
               ? t.thinking
               : rec.recording
