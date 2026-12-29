@@ -1,29 +1,39 @@
-import type { Source } from "../api";
+import { sourceLink, type Source } from "../api";
+import { T, type Lang } from "../i18n";
 
-export default function Sources({ sources, label }: { sources: Source[]; label: string }) {
+/** Textes officiels d'une réponse, numérotés comme les renvois [1], [2] de celle-ci. */
+export default function Sources(props: { sources: Source[]; lang: Lang; answered: boolean }) {
+  const { sources, answered } = props;
+  const t = T[props.lang];
   if (!sources.length) return null;
   return (
     <details className="sources">
       <summary>
-        {label} ({sources.length})
+        {answered ? t.sources : t.nearSources} ({sources.length})
       </summary>
-      <ul>
-        {sources.map((s, i) => (
-          <li key={i}>
-            <strong>
-              {s.url ? (
-                <a href={s.url} target="_blank" rel="noopener noreferrer">
-                  {s.title}
+      <ol>
+        {sources.map((s, i) => {
+          const link = sourceLink(s);
+          return (
+            <li key={i}>
+              <strong>
+                {s.title}
+                {s.article ? `, ${t.article} ${s.article}` : ""}
+                {s.page ? `, p. ${s.page}` : ""}
+              </strong>
+              {link && (
+                <a href={link} target="_blank" rel="noopener noreferrer">
+                  {t.openSource}
                 </a>
-              ) : (
-                s.title
               )}
-              {s.page ? `, p. ${s.page}` : ""}
-            </strong>
-            <p>{s.excerpt}…</p>
-          </li>
-        ))}
-      </ul>
+              <p>
+                {s.excerpt}
+                {s.complete ? "" : " […]"}
+              </p>
+            </li>
+          );
+        })}
+      </ol>
     </details>
   );
 }

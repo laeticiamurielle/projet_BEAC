@@ -1,0 +1,168 @@
+# Questions fréquentes et articles qui y répondent. Une question posée de façon proche reçoit
+# d'abord ces articles ; les autres questions passent par la recherche habituelle.
+#
+# À FAIRE VALIDER ET COMPLÉTER PAR UN EXPERT MÉTIER : c'est le moyen le plus sûr d'améliorer
+# l'assistante. Pour ajouter un thème, copier un bloc.
+# Si une question nomme une institution (CIMA, COBAC…), elle ne vaut que pour cette institution.
+#   document : un morceau du nom du fichier dans data/raw, sans tenir compte des majuscules
+#   articles : numéros des articles, le plus utile en premier. Ajouter la page (« 12 p. 41 »)
+#              quand un recueil comme le Code CIMA contient plusieurs articles de même numéro.
+#              « p. 4 » seul désigne l'article dont le numéro est illisible à cette page
+#   textes: []  quand aucun document ne répond : l'assistante le dit, sans citer un texte voisin
+
+- questions:
+    - J'ai combien de jours pour prévenir mon assurance ?
+    - Dans quel délai dois-je déclarer un sinistre à mon assureur ?
+    - How long do I have to report a claim to my insurer?
+  textes: [{document: code-cima, articles: ["12 p. 41", "20 p. 44"]}]
+- questions:
+    - Que se passe-t-il si je ne paie pas ma prime d'assurance ?
+    - Mon assurance est-elle suspendue si je paie en retard ?
+    - What happens if I do not pay my insurance premium?
+  textes: [{document: code-cima, articles: ["13 p. 41"]}]
+- questions:
+    - Je veux arrêter mon assurance
+    - Comment résilier mon contrat d'assurance ?
+    - How can I cancel my insurance contract?
+  textes: [{document: code-cima, articles: ["21 p. 44", "22 p. 45"]}]
+- questions:
+    - Quand l'assureur doit-il me faire une offre d'indemnisation après un accident de la route ?
+    - Mon assurance ne veut pas payer après un accident de voiture
+    - How long does the insurer have to compensate me after a car accident?
+  textes: [{document: code-cima, articles: ["231 p. 79", "16 p. 43"]}]
+- questions:
+    - Comment ouvrir un compte bancaire ?
+    - Comment ouvrir un compte dans une banque ?
+    - Quels documents faut-il pour ouvrir un compte bancaire ?
+    - Que contient la convention de compte ?
+    - What do I need to open a bank account?
+  textes:
+    - {document: protection-des-consommateurs, articles: ["10"]}
+- questions:
+    - Comment fermer mon compte bancaire ?
+    - La clôture de mon compte est-elle payante ?
+    - Is closing my bank account free of charge?
+  textes:
+    - {document: protection-des-consommateurs, articles: ["14", "5"]}
+- questions:
+    - Comment faire une réclamation contre ma banque ?
+    - Comment saisir le médiateur bancaire ?
+    - How do I complain about my bank?
+  textes:
+    - {document: protection-des-consommateurs, articles: ["36", "34"]}
+- questions:
+    - Quelles sont les catégories d'établissements de microfinance ?
+    - What are the categories of microfinance institutions?
+  textes: [{document: microfinance, articles: ["26", "30", "41", "44"]}]
+- questions:
+    - Peut-on voyager avec de grosses sommes en espèces ?
+    - Combien de devises puis-je emporter en voyage ?
+    - Quelle somme en espèces puis-je transporter en quittant la CEMAC ?
+    - How much cash can I carry when leaving the CEMAC area?
+  textes: [{document: reglement-02-18, articles: ["78", "77", "79"]}]
+- questions:
+    - Que risque-t-on en cas de chèque sans provision ?
+    - What are the penalties for a bad cheque?
+  textes:
+    - {document: reglement-n-03-cemac, articles: ["196", "198"]}
+- questions:
+    - Comment acheter des actions à la BVMAC ?
+    - Comment acheter des actions en bourse ?
+    - Comment passer un ordre de bourse ?
+    - How do I buy shares on the stock exchange?
+  textes: [{document: reglement-general-de-la-bvmac, articles: ["148", "149", "155"]}]
+- questions:
+    - Qu'est-ce qu'une action et qu'est-ce qu'une obligation ?
+    - What is the difference between a share and a bond?
+  textes:
+    - {document: règlement n 01-22, articles: ["6"]}
+    - {document: reglement-general-de-la-bvmac, articles: ["87"]}
+- questions:
+    - L'argent de mon compte mobile money est-il protégé ?
+    - Que deviennent mes fonds si l'établissement de paiement fait faillite ?
+    - Is the money in my mobile money account safe?
+  textes:
+    - {document: reglement-n-04-18, articles: ["53", "54"]}
+- questions:
+    - J'ai perdu ma carte
+    - Que faire en cas de perte ou de vol de ma carte bancaire ?
+    - My bank card was lost or stolen, what should I do?
+  textes:
+    - {document: reglement-n-04-18, articles: ["43"]}
+    - {document: cemac-umac-reglement-2003-02, articles: ["170", "172"]}
+- questions:
+    - Quels sont les services de paiement ?
+    - What are payment services?
+  textes: [{document: reglement-n-04-18, articles: ["3"]}]
+- questions:
+    - Quels services bancaires sont gratuits ?
+    - Which banking services are free?
+  textes:
+    - {document: service_bancaire_minimum, articles: ["2"]}
+    - {document: protection-des-consommateurs, articles: ["5"]}
+- questions:
+    - Quel est le rôle de la CIMA ?
+    - What does CIMA do?
+  textes: [{document: Traité-CIMA, articles: ["1", "2"]}]
+- questions:
+    - Quel est le rôle de la CIPRES ?
+    - What does CIPRES do?
+  textes: [{document: cipres-traite, articles: ["2"]}]
+- questions:
+    - Quel est le rôle de la COSUMAF ?
+    - What does COSUMAF do?
+  textes: [{document: règlement n 01-22, articles: ["p. 4"]}]
+- questions:
+    - Quel est le rôle de la COBAC ?
+    - What does COBAC do?
+  textes: [{document: creation de la cobac, articles: ["1 p. 3"]}]
+- questions:
+    - Qu'est-ce que le taux effectif global (TEG) ?
+    - What is the overall effective rate of a loan?
+  textes: [{document: relatif-au-teg, articles: ["4"]}]
+- questions:
+    - Qu'est-ce qu'un fonds commun de placement ?
+    - What is a mutual fund?
+  textes: [{document: règlement n 01-22, articles: ["188 p. 40"]}]
+- questions:
+    - Qu'est-ce qu'un établissement de paiement ?
+    - What is a payment institution?
+  textes: [{document: reglement-n-04-18, articles: ["6"]}]
+- questions:
+    - Quels sont les organes de la CIPRES ?
+    - What are the governing bodies of CIPRES?
+  textes: [{document: cipres-traite, articles: ["4"]}]
+- questions:
+    - Qui contrôle les caisses de sécurité sociale ?
+    - Who supervises social security institutions?
+  textes: [{document: cipres-traite, articles: ["16", "31"]}]
+- questions:
+    - L'assurance automobile est-elle obligatoire ?
+    - Is car insurance compulsory?
+  textes: [{document: code-cima, articles: ["200 p. 71"]}]
+- questions:
+    - Qui peut consulter la centrale des incidents de paiement ?
+    - Comment savoir si je suis inscrit à la centrale des incidents de paiement ?
+    - Who can access the payment incidents register?
+  textes: [{document: sur-la-cip, articles: ["90", "7", "9"]}]
+- questions:
+    - Quelles informations la banque doit-elle me donner avant de signer un crédit ?
+    - What must the bank tell me before I sign a loan?
+  textes:
+    - {document: relatif-au-teg, articles: ["9", "7"]}
+    - {document: protection-des-consommateurs, articles: ["10"]}
+- questions:
+    - Un établissement de paiement peut-il recevoir des dépôts du public ?
+    - Can a payment institution take deposits from the public?
+  textes: [{document: reglement-n-04-18, articles: ["8"]}]
+# Sujets fixés par la loi de chaque pays : aucun texte dans la base à ce jour.
+- questions:
+    - À quel âge puis-je toucher ma pension de retraite ?
+    - Quel est l'âge de départ à la retraite ?
+    - What is the retirement age?
+  textes: []
+- questions:
+    - Mon employeur ne verse pas mes cotisations sociales, que faire ?
+    - Que faire si mon employeur ne m'a pas déclaré à la sécurité sociale ?
+    - My employer does not pay my social security contributions, what can I do?
+  textes: []

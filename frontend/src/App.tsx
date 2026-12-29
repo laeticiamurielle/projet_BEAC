@@ -279,7 +279,7 @@ export default function App() {
                 <p>{turn.text}</p>
                 {turn.role === "assistant" &&
                   (turn.sources?.length ? (
-                    <Sources sources={turn.sources} label={t.sources} />
+                    <Sources sources={turn.sources} lang={lang} answered={turn.grounded !== false} />
                   ) : (
                     turn.grounded === false && <p className="muted small">{t.noSource}</p>
                   ))}

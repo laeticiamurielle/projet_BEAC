@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     # Sources et mises à jour
     raw_dir: str = "data/raw"
     sources_file: str = "data/sources.yaml"
+    frequent_questions_file: str = "data/questions_frequentes.yaml"
     sync_interval_hours: float = 0  # 0 = pas de synchro automatique dans l'API
     admin_token: str = ""  # requis pour POST /admin/sync ; vide = endpoint désactivé
 

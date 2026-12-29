@@ -19,8 +19,11 @@ class Source(BaseModel):
     title: str
     url: str | None = None
     page: int | None = None
+    article: str | None = Field(None, description="Numéro d'article, si le document en a")
     segment: str | None = None
-    excerpt: str
+    excerpt: str = Field(..., description="Passage officiel complet, tel qu'il est indexé")
+    complete: bool = Field(False, description="True si le passage est l'article entier")
+    document: str | None = Field(None, description="Empreinte, pour GET /documents/{document}")
     score: float | None = None
 
 

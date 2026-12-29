@@ -8,7 +8,6 @@ import re
 from dataclasses import dataclass
 
 from src.rag.lexical import GLOSSARY, replace_aliases, tokenize
-from src.rag.segments import normalize
 
 MIN_ITEMS = 3
 
@@ -29,11 +28,6 @@ _ENUMERATES = re.compile(
     r"\b(?:compren\w+|inclu\w+|sont|est|compos\w+|constitu\w+)(?:\s+(?:les|des|de|par)?\s*"
     r"(?:\w+\s+)?suivant\w*)?$"
 )
-_HEADING = re.compile(
-    r"^(?:R[EÈ]GLEMENT|INSTRUCTION|D[EÉ]CISION)[ \t]+[A-Z]{4,}[ \t]+[A-Z]-?\d{4}/\d+\b.*"
-    r"(?:\n[^a-z\n]{4,})*",
-    re.M,
-)
 
 
 @dataclass
@@ -45,15 +39,6 @@ class OfficialList:
 def _tidy(text: str) -> str:
     text = re.sub(r"\s+", " ", text)
     return re.sub(r"^[\s_]+|[\s;:.,|%*_]+$", "", text)
-
-
-def is_open(text: str) -> bool:
-    """Vrai si le texte s'arrête au milieu d'une liste."""
-    markers = list(_MARKER.finditer(text))
-    if not markers:
-        return text.rstrip().endswith(":")
-    introduced = markers[0].start() == 0 or ":" in text[: markers[0].start()]
-    return introduced and not _SENTENCE_END.search(text, markers[-1].end())
 
 
 def find_lists(text: str) -> list[OfficialList]:
@@ -106,17 +91,3 @@ def matching_list(question: str, text: str) -> OfficialList | None:
         ):
             return candidate
     return None
-
-
-def official_heading(first_excerpt: str) -> str | None:
-    """« REGLEMENT COBAC R-2020/04 RELATIF AU… » -> « Règlement COBAC R-2020/04 relatif au… »."""
-    match = _HEADING.search(first_excerpt)
-    if not match:
-        return None
-    words = re.sub(r"\s+", " ", match.group()).strip().split(" ")
-    known = {*GLOSSARY, "cemac", "umac"}
-    heading = " ".join(
-        w if re.search(r"\d", w) or normalize(w) in known else w.lower() for w in words
-    )
-    heading = heading.replace("reglement", "règlement")
-    return heading[0].upper() + heading[1:]
