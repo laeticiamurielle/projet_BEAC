@@ -325,7 +325,8 @@ class RagPipeline:
             best = hits[scores.index(max(scores))][0]
             if lang == "fr" and verifier.coverage(best.page_content) < _MIN_COVERAGE:
                 return "", hits
-            quoted = [best]
+            theme = [doc for doc, _ in chosen]
+            quoted = theme if any(best is doc for doc in theme) else [best]
         first = [next((h for h in hits if h[0] is doc), (doc, None)) for doc in quoted]
         if text and hits[0] in first:  # l'article qui confirme la réponse porte le numéro 1
             first.sort(key=lambda hit: hit is not hits[0])
