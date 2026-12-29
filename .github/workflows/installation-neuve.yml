@@ -1,0 +1,88 @@
+# Suit, sur un Windows neuf, les étapes données pour installer l'assistante sur un autre PC :
+# copie du dossier, programmes par winget, puis Lancer-assistante.bat.
+name: Installation neuve (Windows)
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/installation-neuve.yml
+      - requirements.txt
+      - scripts/lancer.py
+      - Lancer-assistante.bat
+
+permissions:
+  contents: read
+
+jobs:
+  copie:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Copier le dossier sans les fichiers propres au premier PC
+        run: |
+          robocopy "$PWD" "$HOME\Desktop\Assistante_BEAC" /E /XD node_modules .venv .git .outils /XF .lanceur.json /NFL /NDL
+          if ($LASTEXITCODE -ge 8) { exit 1 }
+          cd "$HOME\Desktop\Assistante_BEAC"
+          (Get-Content .env.example) -replace '^LLM_PROVIDER=\S*', 'LLM_PROVIDER=ollama' -replace '^LLM_MODEL=', 'LLM_MODEL=llama3.2:3b' | Set-Content .env
+          exit 0
+
+      - name: Installer les programmes
+        run: |
+          foreach ($id in 'Python.Python.3.11', 'OpenJS.NodeJS.LTS', 'Ollama.Ollama', 'Microsoft.VCRedist.2015+.x64') {
+            winget install $id --source winget --accept-source-agreements --accept-package-agreements --disable-interactivity | Select-Object -Last 3
+            Write-Host "$id : code $LASTEXITCODE"
+          }
+          # Ce que verra une nouvelle fenêtre, sans les Python déjà présents sur la machine de CI.
+          $path = @([Environment]::GetEnvironmentVariable('Path', 'Machine'), [Environment]::GetEnvironmentVariable('Path', 'User')) -join ';'
+          $path = ($path -split ';' | Where-Object { $_ -and $_ -notmatch 'hostedtoolcache' }) -join ';'
+          "PATH_NEUF=$path" >> $env:GITHUB_ENV
+          $env:Path = $path
+          Get-Command python, node, ollama -ErrorAction Continue | Format-Table Name, Source -AutoSize
+          python --version
+          exit 0
+
+      - name: Télécharger le modèle
+        run: |
+          $env:Path = $env:PATH_NEUF
+          ollama --version
+          if (-not (Test-NetConnection localhost -Port 11434 -InformationLevel Quiet)) { Start-Process ollama serve -WindowStyle Hidden; Start-Sleep 5 }
+          ollama pull llama3.2:3b 2>&1 | Select-Object -Last 1
+          exit $LASTEXITCODE
+
+      - name: Double-cliquer sur Lancer-assistante.bat et poser une question
+        run: |
+          $env:Path = $env:PATH_NEUF
+          $env:PYTHONUNBUFFERED = '1'
+          cd "$HOME\Desktop\Assistante_BEAC"
+          $p = Start-Process cmd -ArgumentList '/c', 'Lancer-assistante.bat' -PassThru -RedirectStandardOutput ..\sortie.txt -RedirectStandardError ..\erreurs.txt
+          $ok = $false
+          foreach ($i in 1..240) {
+            if ($p.HasExited) { break }
+            try { Invoke-RestMethod http://localhost:5173/api/health -TimeoutSec 5 | Out-Null; $ok = $true; break } catch { Start-Sleep 5 }
+          }
+          if ($ok) {
+            Write-Host "Prête après $([int]((Get-Date) - $p.StartTime).TotalSeconds) s"
+            $body = @{ question = "Quel est l'objectif de la stratégie régionale d'inclusion financière ?"; lang = 'fr' } | ConvertTo-Json
+            $r = Invoke-RestMethod http://localhost:5173/api/chat -Method Post -ContentType 'application/json; charset=utf-8' -Body $body -TimeoutSec 600
+            $r | ConvertTo-Json -Depth 4
+            $ok = [bool]$r.sources
+          }
+          taskkill /T /F /PID $p.Id | Out-Null
+          Get-Content ..\sortie.txt, ..\erreurs.txt -Encoding utf8 -Tail 60
+          exit ($ok ? 0 : 1)
+
+      - name: L'index copié est réutilisé
+        run: |
+          $env:Path = $env:PATH_NEUF
+          robocopy "$HOME\Desktop\Assistante_BEAC" "$HOME\Desktop\Copie2" /E /XD node_modules /XF .lanceur.json /NFL /NDL | Out-Null
+          cd "$HOME\Desktop\Copie2"
+          $env:PYTHONUTF8 = '1'
+          $sortie = python scripts/sync.py --local-only 2>&1 | Out-String
+          $sortie
+          exit ($sortie -match '0 ajoutée\(s\), 0 mise\(s\) à jour' ? 0 : 1)
