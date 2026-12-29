@@ -16,7 +16,9 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.request
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 from scripts import lancer
@@ -34,6 +36,14 @@ CLOUDFLARED_URL = (
 
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+", re.ASCII)
 LINK = re.compile(r"https://(?!api\.)[a-z0-9-]+\.trycloudflare\.com")
+
+# Service qui signe la preuve d'identité. cloudflared la vérifie ici, avec 30 s de tolérance.
+LOGIN_KEYS_URL = "https://login.trycloudflare.com/.well-known/jwks.json"
+MAX_CLOCK_OFFSET_S = 20
+CLOCK_HELP = (
+    "Paramètres Windows > Heure et langue > Date et heure > Synchroniser maintenant,\n"
+    "  puis relance le partage."
+)
 
 MESSAGE = """\
 Bonjour,
@@ -140,6 +150,44 @@ def tunnel_command(cloudflared: Path, emails: list[str]) -> list[str]:
     return command
 
 
+def check_login_service() -> None:
+    """Signale avant le partage ce qui ferait refuser tous les visiteurs, même autorisés."""
+    request = urllib.request.Request(LOGIN_KEYS_URL, headers={"User-Agent": "cloudflared"})
+    try:
+        with lancer.http_without_proxy.open(request, timeout=10) as response:
+            date = response.headers.get("Date")
+    except urllib.error.HTTPError as e:  # le service répond : son heure suffit
+        date = e.headers.get("Date")
+    except OSError as e:
+        print(f"  ATTENTION : ce PC ne joint pas le service de connexion de Cloudflare ({e}).")
+        print("  Les visiteurs verront « Forbidden ». Essaie un autre réseau.")
+        return
+    offset = time.time() - parsedate_to_datetime(date).timestamp() if date else 0
+    if abs(offset) > MAX_CLOCK_OFFSET_S:
+        late = "avance" if offset > 0 else "retarde"
+        print(f"  ATTENTION : l'horloge de ce PC {late} de {abs(offset):.0f} secondes.")
+        print(f"  Les visiteurs verront « Forbidden ». {CLOCK_HELP}")
+
+
+def explain_refusal(line: str) -> str | None:
+    """Traduit le motif que cloudflared écrit quand il refuse un visiteur (« Forbidden »)."""
+    if "authorization failed" not in line:
+        return None
+    if "is not authorized" in line:
+        return (
+            "l'adresse qui a reçu le code n'est pas celle saisie au lancement.\n"
+            "  Relance le partage avec la bonne adresse, puis ouvre le lien en navigation privée."
+        )
+    if "JWKS" in line or "verification key" in line:
+        return (
+            "ce PC ne joint pas le service de connexion de Cloudflare.\n"
+            "  Attends une minute et rouvre le lien ; sinon, essaie un autre réseau."
+        )
+    if "expired" in line or "claims" in line:
+        return f"la connexion a expiré, ou l'horloge de ce PC est décalée.\n  {CLOCK_HELP}"
+    return "la connexion n'a pas abouti. Rouvre le lien depuis le début."
+
+
 def open_tunnel(command: list[str]) -> tuple[subprocess.Popen, str]:
     """Lance le tunnel et attend son adresse."""
     process = subprocess.Popen(
@@ -156,11 +204,14 @@ def open_tunnel(command: list[str]) -> tuple[subprocess.Popen, str]:
 
     def read() -> None:  # lire jusqu'au bout, sinon le tunnel se bloque quand le tampon est plein
         for line in process.stdout:
-            if not found:
-                lines.append(line)
-                if match := LINK.search(line):
-                    found.append(match.group())
-                    ended.set()
+            if found:
+                if reason := explain_refusal(line):
+                    print(f"\nVisiteur refusé : {reason}\n  Détail : {line.strip()}", flush=True)
+                continue
+            lines.append(line)
+            if match := LINK.search(line):
+                found.append(match.group())
+                ended.set()
         ended.set()
 
     threading.Thread(target=read, daemon=True).start()
@@ -190,6 +241,7 @@ def show_message(link: str, emails: list[str]) -> None:
         os.startfile(path)
         print("Ce message s'est ouvert dans le Bloc-notes : copie-le et envoie-le.")
     print("Laisse le PC allumé, branché, écran ouvert. Pour couper le lien, ferme cette fenêtre.")
+    print(f"Seule adresse acceptée : {' ou '.join(emails)}")
     if lancer.on_battery():
         print("ATTENTION : le PC est sur batterie, branche-le.")
 
@@ -209,6 +261,7 @@ def share(
     cloudflared = get_cloudflared(root)
     build_interface(root)
     processes.append(start_gateway(root))
+    check_login_service()
     print("  Création du lien...")
     process, link = open_tunnel(tunnel_command(cloudflared, emails))
     processes.append(process)

@@ -1,6 +1,8 @@
 import asyncio
 import json
 import sys
+import time
+from email.utils import formatdate
 
 import httpx
 import pytest
@@ -132,3 +134,56 @@ def test_blocked_network_is_explained(monkeypatch):
     monkeypatch.setattr(partager, "LINK_TIMEOUT_S", 1)
     with pytest.raises(SystemExit, match="partage de connexion"):
         partager.open_tunnel(fake_tunnel("failed to dial"))
+
+
+# Phrases écrites par cloudflared 2026.12.2 (paquet quicktunnelauth).
+@pytest.mark.parametrize(
+    ("reason", "expected"),
+    [
+        ("broker assertion identity is not authorized", "l'adresse"),
+        ("validate broker assertion: fetch broker JWKS: request broker JWKS: timeout", "ne joint"),
+        ("validate broker assertion: broker assertion has expired", "horloge"),
+        (
+            "validate broker assertion: validate broker assertion standard claims: "
+            "validation failed, token issued in the future (iat)",
+            "horloge",
+        ),
+        ("verify authentication-state cookie: request contains 0 cookies", "Rouvre le lien"),
+    ],
+)
+def test_refusal_is_explained(reason, expected):
+    line = f'WRN HTTP request authorization failed before origin selection error="{reason}"'
+    assert expected in partager.explain_refusal(line)
+    assert partager.explain_refusal("INF Registered tunnel connection") is None
+
+
+def test_refusal_is_shown_while_sharing(capfd):
+    line = "WRN HTTP request authorization failed error=identity is not authorized"
+    process, _ = partager.open_tunnel(fake_tunnel(f"https://a-b.trycloudflare.com\n{line}"))
+    deadline = time.monotonic() + 5
+    shown = ""
+    while "Visiteur refusé" not in shown and time.monotonic() < deadline:
+        time.sleep(0.05)
+        shown += capfd.readouterr().out
+    lancer.stop([process])
+    assert "Visiteur refusé : l'adresse" in shown
+
+
+@pytest.mark.parametrize(("offset", "warned"), [(0, False), (90, True), (-90, True)])
+def test_wrong_clock_is_reported(monkeypatch, capsys, offset, warned):
+    class Response:
+        headers = {"Date": formatdate(time.time() + offset, usegmt=True)}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            pass
+
+    class Opener:
+        def open(self, *_, **__):
+            return Response()
+
+    monkeypatch.setattr(lancer, "http_without_proxy", Opener())
+    partager.check_login_service()
+    assert ("horloge" in capsys.readouterr().out) == warned
