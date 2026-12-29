@@ -33,7 +33,7 @@ FRONT_URL = f"http://localhost:{FRONT_PORT}"
 STARTUP_TIMEOUT_S = 600  # le premier démarrage charge, voire télécharge, le modèle
 
 # Pas de proxy : celui de Windows peut intercepter les appels à localhost.
-_http = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+http_without_proxy = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 class State:
@@ -157,7 +157,7 @@ def port_in_use(port: int, host: str = "localhost") -> bool:
 
 def responds(url: str) -> bool:
     try:
-        with _http.open(url, timeout=3) as response:
+        with http_without_proxy.open(url, timeout=3) as response:
             return response.status == 200
     except (OSError, ValueError):
         return False
