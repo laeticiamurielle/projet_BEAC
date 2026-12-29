@@ -12,7 +12,8 @@ from langchain_core.vectorstores import VectorStore
 from src.config import Lang
 from src.rag.grounding import drop_unknown_citations, quote, unsupported_facts
 from src.rag.lexical import LexicalIndex, expand_acronyms
-from src.rag.prompts import QUOTE_ANSWER, SYSTEM_PROMPT, USER_TEMPLATE, no_answer
+from src.rag.listing import is_open, matching_list, official_heading
+from src.rag.prompts import LIST_ANSWER, QUOTE_ANSWER, SYSTEM_PROMPT, USER_TEMPLATE, no_answer
 from src.rag.segments import LABELS, TRANSVERSAL, route_question
 from src.rag.vectorstore import segment_filter
 from src.schemas import Source
@@ -20,6 +21,7 @@ from src.schemas import Source
 log = logging.getLogger("assistant")
 
 _RRF = 60  # constante usuelle de la fusion par rang (reciprocal rank fusion)
+_MAX_CONTINUATION = 3000  # caractères ajoutés au plus : le contexte du modèle est limité
 
 
 @dataclass
@@ -98,6 +100,9 @@ class RagPipeline:
             hits.append(found[key])
             if len(hits) == self.top_k:
                 break
+        # Un texte du domaine passe avant une stratégie ou un rapport qui ne fait que le citer.
+        if segments:
+            hits.sort(key=lambda hit: hit[0].metadata.get("segment") == TRANSVERSAL)
         return hits
 
     def _search(
@@ -107,23 +112,54 @@ class RagPipeline:
         return self.store.similarity_search_with_relevance_scores(question, k=k, **where)
 
     def _with_continuation(self, hits: list) -> list:
-        """Prolonge le premier extrait par sa suite : une liste d'articles est souvent coupée."""
-        first, score = hits[0]
-        following = self.lexical.following(first)
-        if following is None:
-            return hits
-        text = _join(first.page_content, _strip_prefix(following.page_content))
-        rest = [h for h in hits[1:] if h[0].page_content != following.page_content]
-        return [(Document(text, metadata=first.metadata), score), *rest]
+        """Prolonge le premier extrait par sa suite, et toute liste coupée jusqu'à sa fin.
 
-    @staticmethod
-    def _format_context(hits: list[tuple[Document, float]]) -> str:
+        Le découpage suit les pages : une liste d'articles à cheval sur deux pages est coupée.
+        """
+        extended, added, budget = [], set(), _MAX_CONTINUATION
+        for rank, (doc, score) in enumerate(hits):
+            text, last = _strip_prefix(doc.page_content), doc
+            while (rank == 0 and last is doc) or is_open(text):
+                last = self.lexical.following(last)
+                if last is None or len(last.page_content) > budget:
+                    break
+                budget -= len(last.page_content)
+                added.add(last.page_content)
+                text = _join(text, _strip_prefix(last.page_content))
+            extended.append((Document(text, metadata=doc.metadata), score))
+        kept = [e for e, (d, _) in zip(extended, hits, strict=True) if d.page_content not in added]
+        return kept or extended
+
+    def _heading(self, doc: Document) -> str | None:
+        first = self.lexical.beginning(doc)
+        return official_heading(_strip_prefix(first.page_content)) if first else None
+
+    def _official_list(self, question: str, lang: Lang, hits: list) -> tuple[int, str] | None:
+        """Rang de l'extrait et réponse, si une liste officielle répond exactement."""
+        for rank, (doc, _) in enumerate(hits):
+            found = matching_list(question, doc.page_content)
+            if found is None:
+                continue
+            title = doc.metadata.get("title", doc.metadata.get("source", "?"))
+            answer = LIST_ANSWER[lang].format(
+                count=len(found.items),
+                heading=expand_acronyms(self._heading(doc) or title),
+                intro=found.intro,
+                items=" ;\n".join(f"- {item}" for item in found.items) + ".",
+                title=title,
+            )
+            return rank, answer
+        return None
+
+    def _format_context(self, hits: list[tuple[Document, float]]) -> str:
         parts = []
         for doc, _ in hits:
             page = doc.metadata.get("page")
             ref = doc.metadata.get("title", doc.metadata.get("source", "?"))
             ref += f", p. {page}" if page else ""
-            parts.append(f"[{ref}]\n{_strip_prefix(doc.page_content)}")
+            heading = self._heading(doc)
+            origin = f"Texte : {heading}\n" if heading else ""
+            parts.append(f"[{ref}]\n{origin}{_strip_prefix(doc.page_content)}")
         return "\n---\n".join(parts)
 
     @staticmethod
@@ -180,6 +216,16 @@ class RagPipeline:
                 suggested_segment=suggested,
             )
         extended = self._with_continuation(hits)
+        if listed := self._official_list(question, lang, extended):
+            rank, text = listed
+            # Le texte cité passe en tête des sources affichées.
+            shown = [extended[rank], *extended[:rank], *extended[rank + 1 :]]
+            return RagAnswer(
+                text,
+                sources=self._sources(shown),
+                segments=segments,
+                suggested_segment=suggested,
+            )
         msg = await self.llm.ainvoke(self._messages(question, lang, extended, history, segments))
         return RagAnswer(
             self._checked(str(msg.content), question, lang, extended),
