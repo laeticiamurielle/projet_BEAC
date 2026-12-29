@@ -99,6 +99,15 @@ async def test_answer_limited_to_a_special_case_gives_way_to_the_main_article():
     assert "article 3" in answer
 
 
+async def test_exact_sentence_that_does_not_answer_the_question_is_not_given_as_an_answer():
+    # Phrase confirmée par l'article 2, qui répond bien, mais à propos d'autre chose.
+    rag = _rag(*_docs(), answer="L'assuré est obligé de payer la prime.")
+    question = "Dans quel délai déclarer les circonstances nouvelles ?"
+    result = await rag.answer(question, "fr", segment="assurance")
+    assert not result.answer.startswith("L'assuré est obligé")
+    assert "article 2" in result.answer and "quinze jours" in result.answer
+
+
 async def test_subject_known_to_be_absent_gets_no_answer():
     question = "Comment résilier un contrat de travail ?"
     rag = _rag(*_docs(), answer="Le contrat est résilié par lettre recommandée.")

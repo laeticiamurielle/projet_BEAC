@@ -37,6 +37,9 @@ _LEGAL_TERMS = {
     r"billets|cash|liquide|especes": "espèces",
     r"devises?|foreign currency|currency": "devises",
     r"blanchiment|money laundering": "blanchiment capitaux",
+    r"(recevoir|recoit|prendre|accepter|collecter|accept|take)\b.*\b(depots?|epargne|deposits?)": (
+        "collecte dépôts"
+    ),
     # Prévoyance sociale
     r"social security": "prévoyance sociale organismes",
     r"supervis\w+|surveille\w*|controle\w*": "contrôle surveillance",

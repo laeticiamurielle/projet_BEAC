@@ -39,6 +39,10 @@ _RRF = 60  # constante usuelle de la fusion par rang (reciprocal rank fusion)
 _MAX_CONTEXT = 6500  # caractères de textes officiels transmis au modèle
 _MIN_COVERAGE = 0.5  # part de la question dont un passage doit parler pour être cité en réponse
 
+# Part de la question dont la réponse du modèle doit parler. Mesuré : 0,71 et plus pour les réponses
+# justes, 0,54 et moins pour des phrases exactes mais hors sujet.
+_MIN_ANSWER_COVERAGE = 0.6
+
 
 @dataclass
 class RagAnswer:
@@ -275,7 +279,10 @@ class RagPipeline:
         # ne se retrouvent pas dans un texte français.
         on_topic = lang == "en" or any(
             any(hits[i][0] is doc for doc in known)
-            or verifier.coverage(hits[i][0].page_content) >= _MIN_COVERAGE
+            or (
+                verifier.coverage(hits[i][0].page_content) >= _MIN_COVERAGE
+                and verifier.coverage(answer) >= _MIN_ANSWER_COVERAGE
+            )
             for i in used
         )
         if not text or not on_topic:

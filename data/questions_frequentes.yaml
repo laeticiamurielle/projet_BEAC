@@ -151,6 +151,10 @@
   textes:
     - {document: relatif-au-teg, articles: ["9", "7"]}
     - {document: protection-des-consommateurs, articles: ["10"]}
+- questions:
+    - Un établissement de paiement peut-il recevoir des dépôts du public ?
+    - Can a payment institution take deposits from the public?
+  textes: [{document: reglement-n-04-18, articles: ["8"]}]
 # Sujets fixés par la loi de chaque pays : aucun texte dans la base à ce jour.
 - questions:
     - À quel âge puis-je toucher ma pension de retraite ?
