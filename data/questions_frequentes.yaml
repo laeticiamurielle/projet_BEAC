@@ -56,9 +56,10 @@
   textes: [{document: microfinance, articles: ["26", "30", "41", "44"]}]
 - questions:
     - Peut-on voyager avec de grosses sommes en espèces ?
+    - Combien de devises puis-je emporter en voyage ?
     - Quelle somme en espèces puis-je transporter en quittant la CEMAC ?
     - How much cash can I carry when leaving the CEMAC area?
-  textes: [{document: reglement-02-18, articles: ["78", "79"]}]
+  textes: [{document: reglement-02-18, articles: ["78", "77", "79"]}]
 - questions:
     - Que risque-t-on en cas de chèque sans provision ?
     - What are the penalties for a bad cheque?

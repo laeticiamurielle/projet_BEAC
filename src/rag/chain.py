@@ -300,6 +300,8 @@ class RagPipeline:
         chosen, sure = self._designated(question)
         known = [doc for doc, _ in chosen] if sure else []
         text, hits = self._verified(answer, question, lang, hits, known)
+        if any(hits[0][0] is doc for doc in known[1:]):
+            text = ""  # n'a retenu qu'un cas particulier, pas l'article principal du thème
         if text:
             designated = any(hits[0][0] is doc for doc, _ in chosen)
             if lang == "en":

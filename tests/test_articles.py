@@ -90,6 +90,15 @@ async def test_english_answer_is_checked_in_french_then_translated():
     assert "fee" not in await ask("Il n'y a pas de frais.", "There is no fee.")
 
 
+async def test_answer_limited_to_a_special_case_gives_way_to_the_main_article():
+    question = "Quelles sont les règles du contrat ?"
+    rag = _rag(*_docs(), answer="Le contrat est résilié par lettre recommandée.")
+    rag.frequent.topics = [Topic([question], [("code", ["1", "3"])])]
+    answer = (await rag.answer(question, "fr", segment="assurance")).answer
+    assert answer.startswith("Voici ce que dit le texte officiel.\nCode fictif, article 1")
+    assert "article 3" in answer
+
+
 async def test_subject_known_to_be_absent_gets_no_answer():
     question = "Comment résilier un contrat de travail ?"
     rag = _rag(*_docs(), answer="Le contrat est résilié par lettre recommandée.")
