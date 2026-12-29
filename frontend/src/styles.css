@@ -83,9 +83,9 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--ochre); out
 .b { align-self: flex-start; background: var(--bot); }
 details { margin-top: 6px; font-size: 14px; }
 summary { cursor: pointer; font-weight: 600; color: var(--green); }
-details ul { padding-left: 18px; margin: 4px 0; }
-details li p { color: var(--muted); margin: 2px 0 6px; }
-details a { color: inherit; }
+details ol { padding-left: 18px; margin: 4px 0; }
+details li p { color: var(--muted); margin: 2px 0 8px; white-space: pre-line; max-height: 16em; overflow-y: auto; }
+details a { color: inherit; display: block; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
 .chips button { min-height: 44px; border: 1.5px solid var(--line); background: transparent; color: var(--ink); border-radius: 22px; padding: 6px 14px; font: 600 14px inherit; font-family: inherit; cursor: pointer; text-align: left; }

@@ -2,9 +2,9 @@ from langchain_core.documents import Document
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
 
-from src.rag.chain import RagPipeline, _join
+from src.rag.chain import RagPipeline
 from src.rag.embeddings import HashEmbeddings
-from src.rag.grounding import drop_unknown_citations, quote, unsupported_facts
+from src.rag.grounding import Verifier, unsupported_facts
 from src.rag.lexical import LexicalIndex, expand_acronyms
 from src.rag.vectorstore import MemoryStore
 
@@ -65,11 +65,6 @@ def test_invented_facts_are_detected():
     assert unsupported_facts("1. Ouvrir un compte\n2. Le tenir", "rien") == []
 
 
-def test_unknown_citation_is_removed():
-    text = "Oui [Texte SBMG, p. 3] et [Loi inventée]."
-    assert drop_unknown_citations(text, ["texte_sbmg"]) == "Oui [Texte SBMG, p. 3] et."
-
-
 async def test_answer_with_wrong_institution_is_replaced_by_a_quote():
     rag = _rag(SBMG, answer="Les SBMG sont définis par le règlement UMAC 12/34.")
     result = await rag.answer("Que sont les SBMG ?", "fr")
@@ -77,9 +72,17 @@ async def test_answer_with_wrong_institution_is_replaced_by_a_quote():
     assert "« Règlement COBAC fictif" in result.answer
 
 
-async def test_supported_answer_is_kept():
-    answer = "Selon la COBAC, il y a 3 services garantis."
-    assert (await _rag(SBMG, answer=answer).answer("Que sont les SBMG ?", "fr")).answer == answer
+async def test_supported_answer_is_kept_with_its_source():
+    answer = "Le service bancaire minimum garanti comprend 3 services."
+    result = await _rag(SBMG, answer=answer).answer("Que sont les SBMG ?", "fr")
+    assert result.answer == f"{answer} [1]\nSource : texte sbmg."
+
+
+async def test_one_unsupported_sentence_rejects_the_whole_answer():
+    answer = "Le service bancaire minimum garanti comprend 3 services. Il coûte 500 francs."
+    result = await _rag(SBMG, answer=answer).answer("Que sont les SBMG ?", "fr")
+    assert "500" not in result.answer
+    assert result.answer.startswith("Je n'ai pas de réponse sûre")
 
 
 def test_history_does_not_repeat_past_answers():
@@ -87,19 +90,11 @@ def test_history_does_not_repeat_past_answers():
     assert "CIMA" in text and "fausse" not in text
 
 
-def test_first_excerpt_is_extended_by_its_continuation():
-    parts = [
-        Document(t, metadata={"source": "a", "title": "a", "sha256": "x", "chunk_id": i})
-        for i, t in enumerate(["Liste garantie : un, deux,", "deux, trois."])
-    ]
-    rag = _rag(*parts)
-    extended = rag._with_continuation([(parts[0], 1.0), (parts[1], 0.5)])
-    assert [d.page_content for d, _ in extended] == ["Liste garantie : un, deux, trois."]
-    assert _join("abc", "xyz") == "abc\nxyz"
-
-
-def test_quote_stops_at_a_sentence():
-    assert quote("Une phrase. " * 100, 50).endswith("phrase.")
+def test_quote_is_whole_when_short_and_marked_when_cut():
+    verifier = Verifier("Quel délai pour un sinistre ?", [], weight=lambda word: 1.0)
+    assert verifier.quote("Article 3 - Une phrase.") == "Une phrase."
+    long = "Autre sujet sans rapport. " * 5 + "Le sinistre a un délai. " + "La suite du texte. " * 5
+    assert verifier.quote(long, 60) == "[…] Le sinistre a un délai. La suite du texte. […]"
 
 
 async def test_other_tab_is_suggested():
@@ -122,7 +117,7 @@ def test_best_hit_by_meaning_survives_common_words():
     rag = _rag(best, *others)
     ranked = [(best, 0.9), *[(d, 0.85) for d in others]]
     rag._search = lambda question, k, segments=None: ranked
-    assert best in [d for d, _ in rag.retrieve("accès commun")]
+    assert "best" in [d.metadata["source"] for d, _ in rag.retrieve("accès commun")]
 
 
 def test_threshold_only_filters_questions_without_domain_words():

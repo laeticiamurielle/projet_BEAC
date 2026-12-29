@@ -2,8 +2,8 @@
 
 from src.config import Lang
 
-SYSTEM_PROMPT = {
-    "fr": """Tu es une assistante d'éducation financière et de protection des consommateurs \
+# Une seule langue : les textes sont en français, et la réponse leur est comparée mot à mot.
+SYSTEM_PROMPT = """Tu es une assistante d'éducation financière et de protection des consommateurs \
 pour la zone CEMAC (Cameroun, Centrafrique, Congo, Gabon, Guinée équatoriale, Tchad).
 
 Règles :
@@ -12,27 +12,15 @@ chiffre, ni date, ni numéro de règlement. N'attribue un texte à une instituti
 BEAC...) que si l'extrait le dit.
 2. Si le contexte ne permet pas de répondre de façon fiable, dis-le clairement et oriente \
 l'utilisateur vers sa banque, son établissement de microfinance ou les services compétents.
-3. Langage simple, phrases courtes, ton chaleureux et pédagogique : ta réponse sera lue à voix \
-haute. Pas de tableaux, pas de listes longues, 120 mots maximum.
+3. Réponds directement à la question, en phrases courtes et complètes, avec les mots du texte \
+officiel. Donne toutes les conditions, tous les délais et toutes les exceptions utiles, 180 mots \
+maximum. N'associe pas le délai ou le montant d'un alinéa au sujet d'un autre.
 4. Ne donne jamais de conseil d'investissement personnalisé et ne demande jamais de données \
 personnelles (code PIN, mot de passe, numéro de compte).
-5. Termine en citant la ou les sources entre crochets, ex. [titre du document].""",
-    "en": """You are a financial education and consumer protection assistant for the CEMAC \
-region (Cameroon, Central African Republic, Congo, Gabon, Equatorial Guinea, Chad).
+5. N'écris ni introduction, ni conclusion, ni source : la référence est ajoutée ensuite."""
 
-Rules:
-1. Answer ONLY from the excerpts in the CONTEXT. Never make things up: no \
-figure, date or regulation number. Only attribute a text to an institution (COBAC, UMAC, BEAC...) \
-if the excerpt says so.
-2. If the context is not enough for a reliable answer, say so clearly and refer the user to \
-their bank, microfinance institution or the relevant authority.
-3. Plain language, short sentences, warm and educational tone: your answer will be read aloud. \
-No tables, no long lists, 120 words maximum.
-4. Never give personalised investment advice and never ask for personal data (PIN, password, \
-account number).
-5. End by citing the source(s) in brackets, e.g. [document title]. The sources may be in \
-French: translate the content into English.""",
-}
+TRANSLATE = """Translate this French text into English, faithfully and completely. Keep every \
+number, name and acronym. Write only the translation."""
 
 USER_TEMPLATE = """DOMAINE / DOMAIN: {domain}
 
@@ -46,19 +34,33 @@ QUESTION: {question}
 
 Réponds seulement avec ce qui est écrit dans le CONTEXTE. / Use only what the CONTEXT says."""
 
-# Utilisée quand la réponse du modèle contient un fait absent des extraits.
-QUOTE_ANSWER = {
-    "fr": "Pour ne pas me tromper, je vous cite le texte officiel : « {excerpt} » [{title}]",
-    "en": "To avoid any mistake, here is the official text (in its original language): "
-    "“{excerpt}” [{title}]",
+# Utilisée quand aucune phrase du modèle n'est confirmée par les textes.
+QUOTE_INTRO = {
+    "fr": "Voici ce que dit le texte officiel.",
+    "en": "Here is what the official text says, in its original language.",
 }
+# Le modèle n'a pas su répondre de façon sûre et l'article n'a pas été désigné à la main.
+NEAREST_INTRO = {
+    "fr": "Je n'ai pas de réponse sûre à résumer. Voici le texte officiel le plus proche de votre "
+    "question.",
+    "en": "I have no reliable summary to give. Here is the official text closest to your question, "
+    "in its original language.",
+}
+QUOTE = {
+    "fr": "{reference} : « {excerpt} » [{number}]",
+    "en": "{reference} (official text in French): “{excerpt}” [{number}]",
+}
+
+TRANSLATED = "(Automatic translation. Only the official text in French is authoritative.)"
+SOURCE_LINE = {"fr": "Source : {reference}.", "en": "Source: {reference}."}
+ARTICLE = {"fr": "article {article}", "en": "Article {article}"}
 
 # Liste recopiée du texte officiel, sans passer par le modèle.
 LIST_ANSWER = {
-    "fr": "Voici la liste officielle ({count} éléments), fixée par ce texte : {heading}.\n"
-    "{intro} :\n{items}\n[{title}]",
+    "fr": "Voici la liste officielle ({count} éléments), fixée par ce texte : {reference}.\n"
+    "{intro} :\n{items} [1]",
     "en": "Here is the official list ({count} items, in its original language), set by this text: "
-    "{heading}.\n{intro}:\n{items}\n[{title}]",
+    "{reference}.\n{intro}:\n{items} [1]",
 }
 
 _NO_ANSWER = {

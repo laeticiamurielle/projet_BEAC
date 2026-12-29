@@ -12,7 +12,10 @@ export const T = {
     holdToTalk: "Appuyez pour parler",
     listening: "Je vous écoute… appuyez pour arrêter",
     thinking: "Je réfléchis…",
-    sources: "Sources",
+    sources: "Textes officiels",
+    nearSources: "Textes proches, sans réponse directe",
+    article: "article",
+    openSource: "Ouvrir le document",
     noSource: "Aucune source officielle trouvée pour cette question.",
     disclaimer:
       "Information pédagogique, pas un conseil financier personnalisé. Ne communiquez jamais votre code PIN ni vos mots de passe.",
@@ -57,7 +60,10 @@ export const T = {
     holdToTalk: "Tap to talk",
     listening: "Listening… tap to stop",
     thinking: "Thinking…",
-    sources: "Sources",
+    sources: "Official texts",
+    nearSources: "Related texts, no direct answer",
+    article: "Article",
+    openSource: "Open the document",
     noSource: "No official source found for this question.",
     disclaimer:
       "Educational information, not personalised financial advice. Never share your PIN or passwords.",

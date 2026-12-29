@@ -16,7 +16,11 @@ export interface Source {
   title: string;
   url: string | null;
   page: number | null;
+  article: string | null;
   excerpt: string;
+  /** true si l'extrait est l'article entier. */
+  complete: boolean;
+  document: string | null;
   score: number | null;
 }
 
@@ -84,4 +88,11 @@ export function base64ToBlob(b64: string, mime: string): Blob {
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   return new Blob([bytes], { type: mime });
+}
+
+/** Adresse du texte officiel, ouvert à la bonne page quand c'est un PDF. */
+export function sourceLink(source: Source): string | null {
+  if (source.url) return source.url;
+  if (!source.document) return null;
+  return `${BASE}/documents/${source.document}${source.page ? `#page=${source.page}` : ""}`;
 }

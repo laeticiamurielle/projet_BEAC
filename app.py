@@ -27,7 +27,7 @@ from fastapi import (
 )
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
 from src.config import Lang, get_settings
@@ -35,9 +35,10 @@ from src.guardrails import DISCLAIMER, check_question, redact, refusal_message
 from src.memory import SessionStore
 from src.rag.chain import RagPipeline
 from src.rag.embeddings import build_embeddings
+from src.rag.frequent import load_topics
 from src.rag.llm import build_llm
 from src.rag.segments import Segment
-from src.rag.sync import SyncReport, run_full_sync
+from src.rag.sync import Manifest, SyncReport, run_full_sync
 from src.rag.vectorstore import build_vectorstore
 from src.schemas import ChatRequest, ChatResponse, VoiceResponse
 from src.voice.asr import build_asr
@@ -88,7 +89,11 @@ async def lifespan(app: FastAPI):
     embeddings = build_embeddings(settings)
     store = build_vectorstore(settings, embeddings)
     app.state.rag = RagPipeline(
-        store, build_llm(settings), top_k=settings.rag_top_k, min_score=settings.rag_min_similarity
+        store,
+        build_llm(settings),
+        top_k=settings.rag_top_k,
+        min_score=settings.rag_min_similarity,
+        topics=load_topics(Path(settings.frequent_questions_file)),
     )
     app.state.sessions = SessionStore(settings.history_max_turns)
     app.state.tts = build_tts(settings)
@@ -195,6 +200,18 @@ class TTSRequest(BaseModel):
 async def tts(req: TTSRequest) -> Response:
     audio_bytes, _ = await app.state.tts.synthesize(req.text, req.lang)
     return Response(content=audio_bytes, media_type="audio/mpeg")
+
+
+@app.get("/documents/{digest}")
+async def document(digest: str) -> FileResponse:
+    """Fichier officiel d'une source, pour vérifier une réponse. Seuls les fichiers indexés."""
+    settings = get_settings()
+    manifest = Manifest(Path(settings.manifest_path))
+    for key, entry in manifest.entries.items():
+        path = Path(settings.raw_dir) / key
+        if entry["sha256"][:12] == digest and path.is_file():
+            return FileResponse(path, filename=path.name, content_disposition_type="inline")
+    raise HTTPException(404, "Document introuvable")
 
 
 @app.post("/admin/sync")

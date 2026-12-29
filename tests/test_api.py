@@ -72,3 +72,20 @@ def test_admin_sync_requires_valid_token(client, monkeypatch, tmp_path):
     assert client.post("/admin/sync", headers={"X-Admin-Token": "faux"}).status_code == 401
     r = client.post("/admin/sync", headers={"X-Admin-Token": "secret"})
     assert r.status_code == 200 and r.json()["added"] == ["guide_test.md"]
+
+
+def test_official_document_is_served_only_if_indexed(client, tmp_path, monkeypatch):
+    from app import get_settings
+    from src.rag.sync import Manifest
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "raw_dir", str(tmp_path / "raw"))
+    monkeypatch.setattr(settings, "chroma_dir", str(tmp_path))
+    (tmp_path / "raw").mkdir()
+    (tmp_path / "raw" / "texte.pdf").write_bytes(b"%PDF-test")
+    manifest = Manifest(tmp_path / "manifest.json")
+    manifest.entries["texte.pdf"] = {"sha256": "a" * 64, "ids": []}
+    manifest.save()
+    r = client.get("/documents/" + "a" * 12)
+    assert r.content == b"%PDF-test" and r.headers["content-disposition"].startswith("inline")
+    assert client.get("/documents/" + "b" * 12).status_code == 404

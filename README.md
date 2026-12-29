@@ -23,6 +23,10 @@ src/
   rag/                 ingestion, embeddings, base vectorielle, prompts, LLM, pipeline
   voice/               ASR (faster-whisper) et TTS (edge-tts) avec minutage des mots
   rag/segments.py      segments de la base et orientation des questions
+  rag/articles.py      reconstitution des articles à partir des extraits
+  rag/lexical.py       recherche par mots ; rag/vocabulary.py : mots courants et termes juridiques
+  rag/grounding.py     vérification de chaque phrase par un texte officiel
+  rag/frequent.py      questions fréquentes (data/questions_frequentes.yaml)
   rag/web.py           collecte des documents en ligne (liste blanche d'URL)
   rag/sync.py          mise à jour incrémentale de l'index (empreintes SHA-256)
 scripts/sync.py        synchronisation de l'index (make sync / make reindex)
@@ -146,6 +150,20 @@ Chaque document appartient à un segment, et l'assistante cherche d'abord dans c
 - **Mesure.** `python scripts/evaluer_segments.py` compare les extraits trouvés avec et sans
   segmentation, sur les questions de `data/evaluation_segments.yaml` (à compléter avec de vraies
   questions).
+
+### Réponses vérifiables
+
+- **Article entier.** Les extraits trouvés sont remplacés par l'article dont ils viennent
+  (`src/rag/articles.py`), cité avec le nom du texte, son numéro et sa page. « Ouvrir le document »
+  affiche le PDF à cette page.
+- **Vérification.** Chaque phrase du modèle doit être confirmée par un article fourni
+  (`src/rag/grounding.py`). Sinon sa réponse est remplacée par la citation du texte officiel, ou par
+  « je n'ai pas trouvé ». Une réponse en anglais est vérifiée en français, puis traduite.
+- **Questions fréquentes.** `data/questions_frequentes.yaml` désigne les articles qui répondent à une
+  question, ou signale un sujet absent des documents. **À faire valider et compléter par un expert
+  métier.**
+- **Limite.** La vérification compare des mots : elle écarte beaucoup d'erreurs, pas toutes. Le texte
+  cité reste la référence.
 
 **Mises à jour.** `make sync` compare l'empreinte (SHA-256) de chaque fichier et de chaque
 page avec celle de la dernière synchronisation (`data/chroma/manifest.json`), puis :
