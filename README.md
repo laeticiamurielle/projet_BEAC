@@ -27,6 +27,7 @@ src/
   rag/sync.py          mise à jour incrémentale de l'index (empreintes SHA-256)
 scripts/sync.py        synchronisation de l'index (make sync / make reindex)
 scripts/lancer.py      mise à jour et démarrage en un double-clic (Lancer-assistante.bat)
+scripts/partager.py    lien temporaire pour un testeur (Partager-assistante.bat)
 scripts/evaluer_segments.py  mesure de la recherche avec et sans segmentation
 data/raw/              documents locaux validés (non versionnés)
 data/sources.yaml      liste blanche des URL officielles à indexer
@@ -63,6 +64,22 @@ que la fenêtre reste ouverte, une modification du code s'affiche toute seule. P
 documents : les déposer dans `data/raw/`, fermer la fenêtre, puis double-cliquer à nouveau.
 
 Raccourci sur le Bureau : clic droit sur le fichier, *Envoyer vers*, *Bureau (créer un raccourci)*.
+
+### Faire tester l'assistante à distance
+
+Double-cliquer sur **`Partager-assistante.bat`**, puis saisir l'adresse e-mail de la personne. La
+fenêtre affiche un lien et un message prêt à envoyer. Le lien fonctionne tant que la fenêtre reste
+ouverte et que le PC est allumé ; il change à chaque lancement.
+
+- **Accès.** Le lien passe par [Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
+  (gratuit, sans compte, prévu pour les tests). Le visiteur saisit son adresse et le code reçu par
+  e-mail ; une adresse non autorisée n'entre pas.
+- **Ce qui est visible.** L'interface, les questions et les documents cités (`src/partage.py`).
+  L'administration (`/admin/sync`) et la documentation de l'API ne sont pas relayées.
+- **Limites.** Les échanges passent par Cloudflare, et les questions s'affichent dans la fenêtre du PC.
+  Le modèle local traite les questions l'une après l'autre. Certains réseaux de bureau bloquent
+  ce type de lien : demander l'accord du service informatique avant de l'utiliser sur un PC ou un
+  réseau professionnel.
 
 ### Sous Windows (sans `make`)
 

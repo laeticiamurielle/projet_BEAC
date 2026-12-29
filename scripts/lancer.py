@@ -8,6 +8,7 @@
 Une étape de mise à jour qui échoue (pas d'Internet, conflit) n'empêche pas le démarrage.
 Seule la bibliothèque standard est importée au chargement : les dépendances peuvent manquer.
 
+  python scripts/lancer.py --partager   # crée aussi un lien temporaire (scripts/partager.py)
   python scripts/lancer.py --verifier   # sans mise à jour ; s'arrête dès que tout répond (CI)
 """
 
@@ -220,10 +221,28 @@ def wait_until_ready(processes: list[subprocess.Popen]) -> bool:
     return False
 
 
+def share_and_wait(state: State, servers: list[subprocess.Popen], check_only: bool) -> int:
+    from scripts import partager  # après la mise à jour du code
+
+    shared: list[subprocess.Popen] = []
+    try:
+        partager.share(ROOT, state, shared, check_only)
+        if check_only:
+            return 0
+        while all(p.poll() is None for p in servers + shared):
+            time.sleep(1)
+        print("\nLe partage s'est arrêté.")
+        return 1
+    finally:
+        stop(shared)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--verifier", action="store_true", help="Démarre, vérifie, puis s'arrête")
-    check_only = parser.parse_args().verifier
+    parser.add_argument("--partager", action="store_true", help="Crée aussi un lien temporaire")
+    args = parser.parse_args()
+    check_only = args.verifier
 
     os.chdir(ROOT)
     sys.path.insert(0, str(ROOT))
@@ -236,6 +255,8 @@ def main() -> int:
     if port_in_use(API_PORT) or port_in_use(FRONT_PORT):
         if responds(f"{FRONT_URL}/api/health"):
             print("L'assistante est déjà ouverte dans une autre fenêtre.")
+            if args.partager:
+                return share_and_wait(state, [], check_only)
             print("Pour prendre en compte de nouveaux documents, ferme-la puis relance.")
             webbrowser.open(FRONT_URL)
             return 0
@@ -259,6 +280,8 @@ def main() -> int:
             print("\nL'assistante n'a pas démarré. Le message d'erreur est ci-dessus.")
             return 1
         print(f"\nL'assistante est prête : {FRONT_URL}")
+        if args.partager:
+            return share_and_wait(state, servers, check_only)
         if check_only:
             return 0
         print("Laisse cette fenêtre ouverte. Pour arrêter l'assistante, ferme-la.\n")

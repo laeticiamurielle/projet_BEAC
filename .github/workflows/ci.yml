@@ -47,9 +47,12 @@ jobs:
         with:
           node-version: "20"
       - run: pip install -r requirements-dev.txt
-      - run: pytest -q tests/test_lancer.py
+      - run: pytest -q tests/test_lancer.py tests/test_partage.py
       - run: npm install
         working-directory: frontend
       - run: Lancer-assistante.bat --verifier < nul
+        shell: cmd
+        timeout-minutes: 5
+      - run: Partager-assistante.bat --verifier < nul
         shell: cmd
         timeout-minutes: 5
